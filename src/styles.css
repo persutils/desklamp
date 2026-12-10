@@ -237,3 +237,10 @@ header { position: relative; }
 #sortbar select { height: 28px; margin-left: 4px; padding: 0 8px; background: var(--bg1); color: var(--fg1); border: 1px solid var(--stroke1); border-radius: var(--r-md); font: inherit; }
 #sortbar[hidden] { display: none; }
 .settings-body a { color: var(--brand-fg); }
+
+#changes { margin: 12px 0; }
+#changes-list { max-height: 320px; overflow-y: auto; }
+#changes-list h3 { margin: 12px 0 4px; font-size: 14px; line-height: 20px; }
+#changes-list ul { margin: 0; padding: 0; list-style: none; }
+#changes-list li { border-top: 1px solid var(--stroke2); padding: 6px 0; overflow-wrap: anywhere; }
+#changes-list small { display: block; color: var(--fg3); font-size: 12px; line-height: 16px; }

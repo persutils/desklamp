@@ -159,10 +159,23 @@ const handlers = {
     return { pages: 0, settings, format: FORMAT };
   },
 
-  /** @param {{document: any, pages: string[]}} a */
+  /**
+   * Adds or replaces a document. For a replaced one, returns a rough count of pages whose text differs (pages are
+   * matched by their text, so an inserted page does not mark every later page as changed).
+   * @param {{document: any, pages: string[]}} a @returns {Promise<{changedPages: number}|null>}
+   */
   async add({ document, pages }) {
     const old = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').get(document.path));
-    if (old) discard(old);
+    /** @type {{changedPages: number}|null} */
+    let diff = null;
+    if (old) {
+      if (old.pages && old.id === document.id) {
+        const before = new Set((await texts(Array.from({ length: old.pages }, (_, i) => old.id * PAGE_ID + i + 1))).values());
+        const now = new Set(pages);
+        diff = { changedPages: Math.max(pages.filter((t) => !before.has(t)).length, [...before].filter((t) => !now.has(t)).length) };
+      }
+      discard(old);
+    }
     docCache.clear();
     const packed = await gzip(JSON.stringify(pages));
     await tx(db, ['pages', 'documents'], 'readwrite', (t) => {
@@ -173,6 +186,7 @@ const handlers = {
     });
     indexOf(srcOf(document.path)).addAll(entries(document, pages));
     dirty.add(srcOf(document.path));
+    return diff;
   },
 
   /** @param {{document: any}} a */
