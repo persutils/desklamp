@@ -2260,7 +2260,7 @@ async function renderSettings() {
   const dataOk = dataDir ? await granted(dataDir, viewer ? 'read' : 'readwrite') : false;
   $('data-state').textContent = dataDir ? `${dataDir.name} · ${dataOk ? 'Connected' : 'Allow access to use it'}${viewer ? ' · read-only' : ''}` : 'Not chosen yet.';
   $('data').textContent = dataDir ? 'Change DeskLamp folder' : 'Choose DeskLamp folder';
-  $('groups-text').value = groupDefs.map((g) => `${g.name}: ${g.words.join(', ')}`).join('\n');
+  if (document.activeElement !== $('groups-text')) $('groups-text').value = groupDefs.map((g) => `${g.name}: ${g.words.join(', ')}`).join('\n');
   await showFolders();
 }
 
