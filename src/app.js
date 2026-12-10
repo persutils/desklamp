@@ -1072,6 +1072,7 @@ function groupEl(m, label) {
 
 /** @param {number} [keepId] */
 function render(keepId = 0) {
+  renderStart();
   const box = $('results');
   box.replaceChildren();
   box.dataset.q = res ? $('q').value : '';
@@ -1192,6 +1193,8 @@ async function openHit(h) {
   const m = byId.get(documentOf(h.id));
   if (!m) return;
   trail('open result in a new tab');
+  rememberSearch();
+  remember2('recentDocs', m.path);
   const f = await fileOf(m);
   if (!f) return;
   const url = URL.createObjectURL(f);
@@ -1242,6 +1245,107 @@ const schedulePreview = () => { clearTimeout(pvTimer); pvTimer = setTimeout(prev
 function locationOf(path) {
   const id = sourceOf(path);
   return [sourceLabel(id), ...path.slice(id ? id.length + 1 : 0).split('/')];
+}
+
+// ---- Recent searches and recently opened documents, kept only in this browser ----
+const RECENT_MAX = 8;
+/** @param {string} key @returns {string[]} */
+function recents(key) { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } }
+/** @param {string} key @param {string[]} list */
+function saveRecents(key, list) { try { localStorage.setItem(key, JSON.stringify(list.slice(0, RECENT_MAX))); } catch { /* storage unavailable */ } }
+/** @param {string} key @param {string} value */
+function remember2(key, value) { if (value) saveRecents(key, [value, ...recents(key).filter((x) => x !== value)]); }
+const rememberSearch = () => remember2('recentSearches', $('q').value.trim());
+
+function fillRecentSearches() {
+  const pop = $('recent-pop');
+  const list = recents('recentSearches');
+  pop.replaceChildren();
+  if (!list.length || $('q').value) { pop.hidden = true; return; }
+  const hd = document.createElement('div');
+  hd.className = 'hd';
+  hd.append('Recent searches');
+  const clear = document.createElement('button');
+  clear.type = 'button';
+  clear.textContent = 'Clear all';
+  clear.onclick = () => { saveRecents('recentSearches', []); fillRecentSearches(); renderStart(); $('q').focus(); };
+  hd.append(clear);
+  pop.append(hd);
+  for (const term of list) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'term';
+    b.textContent = term;
+    b.onclick = () => runRecent(term);
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'rm';
+    x.textContent = '✕';
+    x.setAttribute('aria-label', `Remove ${term} from recent searches`);
+    x.onclick = () => { saveRecents('recentSearches', recents('recentSearches').filter((t) => t !== term)); fillRecentSearches(); renderStart(); };
+    row.append(b, x);
+    pop.append(row);
+  }
+  pop.hidden = false;
+}
+/** @param {string} term */
+function runRecent(term) { $('q').value = term; $('recent-pop').hidden = true; $('q').focus(); runSearch(); }
+
+/** Opens a document at its first page from the start screen. @param {Doc} m */
+async function openDocument(m) {
+  const f = await fileOf(m);
+  if (!f) return;
+  remember2('recentDocs', m.path);
+  const url = URL.createObjectURL(f);
+  window.open(`${url}#page=1`, '_blank');
+  setTimeout(() => URL.revokeObjectURL(url), 300000);
+  renderStart();
+}
+
+/** The start screen: what was opened and searched lately, shown while the search box is empty. */
+function renderStart() {
+  const box = $('start');
+  box.replaceChildren();
+  const docs = recents('recentDocs').map((p) => documents.get(p)).filter((m) => !!m);
+  const terms = recents('recentSearches');
+  box.hidden = !!res || !(docs.length || terms.length);
+  if (box.hidden) return;
+  if (docs.length) {
+    const h = document.createElement('h2');
+    h.textContent = 'Recently opened';
+    box.append(h);
+    for (const m of docs) {
+      if (!m) continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'doc';
+      const t = document.createElement('b');
+      t.textContent = display(m);
+      const p = document.createElement('span');
+      p.textContent = locationOf(m.path).slice(0, -1).join(' › ');
+      b.append(t, p);
+      b.onclick = () => openDocument(m);
+      box.append(b);
+    }
+  }
+  if (terms.length) {
+    const h = document.createElement('h2');
+    h.textContent = 'Recent searches';
+    box.append(h);
+    const chips = document.createElement('div');
+    chips.className = 'chips';
+    for (const term of terms) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = term;
+      b.onclick = () => runRecent(term);
+      chips.append(b);
+    }
+    box.append(chips);
+  }
 }
 
 // ---- Search scope: search everything, or only one source or folder ----
@@ -1801,7 +1905,11 @@ async function resetAll() {
 // ---- Events ----
 let typingTimer = 0;
 // Wait a moment after the last key so a fast typist triggers one search, not one per letter.
+$('q').addEventListener('focus', fillRecentSearches);
+$('q').addEventListener('click', fillRecentSearches);
+addEventListener('mousedown', (e) => { if (!$('recent-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#recent-pop, #q')) $('recent-pop').hidden = true; });
 $('q').addEventListener('input', () => {
+  fillRecentSearches();
   clearTimeout(typingTimer);
   typingTimer = window.setTimeout(() => runSearch(), 60);
 });
@@ -1813,10 +1921,12 @@ $('q').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
     select(selected + (e.key === 'ArrowDown' ? 1 : -1));
   } else if (e.key === 'Enter') {
     e.preventDefault();
+    rememberSearch();
     if (o?.more) expand(o.more);
     else if (o?.hit) openHit(o.hit);
   } else if (e.key === 'Escape') {
     e.preventDefault();
+    $('recent-pop').hidden = true;
     $('q').value = '';
     runSearch();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && $('q').selectionStart === $('q').selectionEnd && o?.hit) {

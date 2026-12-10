@@ -189,3 +189,19 @@ header { position: relative; }
 #scope-pop .kid { margin-left: 16px; }
 .crumb button.seg { min-height: 0; padding: 0 2px; border: 0; background: transparent; font: inherit; font-weight: 400; color: var(--fg2); text-decoration: underline; }
 .crumb button.seg:hover { color: var(--brand-fg); background: var(--subtle-hover); }
+
+#recent-pop { position: absolute; left: 16px; top: 60px; z-index: 9; width: min(480px, calc(100vw - 32px)); background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 4px; }
+#recent-pop .hd, #start h2 { display: flex; justify-content: space-between; align-items: center; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg3); margin: 0; padding: 6px 8px; }
+#start h2 { padding: 8px 0; }
+#recent-pop .hd button { min-height: 24px; font-size: 12px; font-weight: 400; border-color: transparent; background: transparent; color: var(--brand-fg); }
+#recent-pop .row { display: flex; align-items: center; border-radius: var(--r-md); }
+#recent-pop .row:hover { background: var(--subtle-hover); }
+#recent-pop .row .term { flex: 1; text-align: left; font-weight: 400; background: transparent; border-color: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#recent-pop .row .rm { min-width: 32px; padding: 0; font-weight: 400; background: transparent; border-color: transparent; color: var(--fg3); }
+#start { max-width: 640px; padding: 8px 0; }
+#start .doc { display: block; width: 100%; text-align: left; font-weight: 400; min-height: 0; padding: 8px 12px; margin: 0 0 8px; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); }
+#start .doc:hover { background: var(--subtle-hover); }
+#start .doc b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+#start .doc span { display: block; font-size: 12px; line-height: 16px; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#start .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+#start .chip { border-radius: 16px; font-weight: 400; min-height: 28px; }
