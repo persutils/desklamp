@@ -159,10 +159,23 @@ const handlers = {
     return { pages: 0, settings, format: FORMAT };
   },
 
-  /** @param {{document: any, pages: string[]}} a */
+  /**
+   * Adds or replaces a document. For a replaced one, returns a rough count of pages whose text differs (pages are
+   * matched by their text, so an inserted page does not mark every later page as changed).
+   * @param {{document: any, pages: string[]}} a @returns {Promise<{changedPages: number}|null>}
+   */
   async add({ document, pages }) {
     const old = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').get(document.path));
-    if (old) discard(old);
+    /** @type {{changedPages: number}|null} */
+    let diff = null;
+    if (old) {
+      if (old.pages && old.id === document.id) {
+        const before = new Set((await texts(Array.from({ length: old.pages }, (_, i) => old.id * PAGE_ID + i + 1))).values());
+        const now = new Set(pages);
+        diff = { changedPages: Math.max(pages.filter((t) => !before.has(t)).length, [...before].filter((t) => !now.has(t)).length) };
+      }
+      discard(old);
+    }
     docCache.clear();
     const packed = await gzip(JSON.stringify(pages));
     await tx(db, ['pages', 'documents'], 'readwrite', (t) => {
@@ -173,6 +186,7 @@ const handlers = {
     });
     indexOf(srcOf(document.path)).addAll(entries(document, pages));
     dirty.add(srcOf(document.path));
+    return diff;
   },
 
   /** @param {{document: any}} a */
@@ -342,9 +356,9 @@ const handlers = {
    * Ranks pages: exact phrase first, then pages with every word, then any word.
    * Within a tier: MiniSearch's score (rare words and title matches count more),
    * nudged up for documents opened often.
-   * @param {{q: string, limit?: number, docs?: number[]}} a
+   * @param {{q: string, limit?: number, docs?: number[], scoped?: number[]}} a
    */
-  async search({ q, limit = 300, docs }) {
+  async search({ q, limit = 300, docs, scoped }) {
     const allowed = docs && new Set(docs);
     const pq = parseQuery(q);
     if (!pq.slots.length) return { hits: [], pq };
@@ -370,6 +384,12 @@ const handlers = {
       }
     });
     const n = pq.slots.length;
+    // Every document with a match, before the search is narrowed to a folder, for the folder counts.
+    const matched = [...new Set([...acc.keys()].map((id) => Math.floor(id / PAGE_ID)))];
+    if (scoped) {
+      const inFolder = new Set(scoped);
+      for (const id of [...acc.keys()]) if (!inFolder.has(Math.floor(id / PAGE_ID))) acc.delete(id);
+    }
     const list = [...acc.values()].sort((a, b) => b.slots - a.slots || b.score - a.score);
     const top = list.slice(0, 200);
     const tx1 = await texts(top.map((h) => h.id));
@@ -414,7 +434,7 @@ const handlers = {
     /** @type {Record<number, {h: string, hm: number[][], t: string, m: number[][]}>} */
     const snippets = {};
     for (const h of want) snippets[h.id] = snippet(tx1.get(h.id) ?? tx2.get(h.id) ?? '', { ...pq, terms: h.terms });
-    return { hits, snippets, pq, total: list.length };
+    return { hits, snippets, pq, total: list.length, matched };
   },
 
   /** @param {{q: string, hits: {id: number, terms: string[]}[]}} a */
