@@ -123,9 +123,9 @@ async function listFolder(dir, path = '', out = [], tick = undefined) {
 
 /** Lists a folder while showing how many documents were found so far. @param {Folder} dir @param {string} what */
 async function listWithProgress(dir, what) {
-  setWait('list', `${what}…`, undefined, { quick: true });
+  setWait('list', `${what}…`, undefined, { quick: true, settingsOnly: true });
   try {
-    return await listFolder(dir, '', [], (n) => { if (n % 20 === 0) setWait('list', `${what}: ${n.toLocaleString()} documents found…`); });
+    return await listFolder(dir, '', [], (n) => { if (n % 20 === 0) setWait('list', `${what}: ${n.toLocaleString()} documents found…`, undefined, { quick: true, settingsOnly: true }); });
   } finally { endWait('list'); }
 }
 
