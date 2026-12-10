@@ -11,7 +11,7 @@ function setScope(sc) {
   $('scope-name').textContent = scopeName();
   $('scope').title = scope ? `Searching only ${[sourceLabel(scope.src), ...(scope.dir ? scope.dir.split('/') : [])].join(' › ')}` : '';
   trail(scope ? 'search scoped to a folder' : 'search scope cleared');
-  if (!$('scope-pop').hidden) { fillScope(); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
+  if (isOpen($('scope-pop'))) { fillScope(); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
   runSearch();
 }
 
@@ -60,15 +60,14 @@ function fillScope(keepFocus = false) {
     if (here.length) add(here.join(' › '), scope, true);
     for (const k of [...kids].sort((x, y) => x.localeCompare(y))) add(k, { src: scope.src, dir: scope.dir ? `${scope.dir}/${k}` : k }, true);
   }
-  if (!pop.hidden) placePop(pop, $('scope'));
   if (at >= 0) (pop.querySelectorAll('button')[at] || pop.querySelector('button[aria-current="true"]'))?.focus();
 }
-function openScope() { closeFilterPop(false); $('recent-pop').hidden = true; fillScope(); $('scope-pop').hidden = false; placePop($('scope-pop'), $('scope')); $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
+function openScope() { fillScope(); openPop($('scope-pop'), $('scope')); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
 /** @param {boolean} [focus] */
-function closeScope(focus = true) { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); if (focus) $('scope').focus(); }
-$('scope').onclick = () => ($('scope-pop').hidden ? openScope() : closeScope());
-addEventListener('mousedown', (e) => { if (!$('scope-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#scope-pop, #scope')) closeScope(false); });
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('scope-pop').hidden) { e.preventDefault(); closeScope(); } }, true);
+function closeScope(focus = true) { closePop($('scope-pop')); if (focus) $('scope').focus(); }
+$('scope-pop').addEventListener('toggle', (/** @type {ToggleEvent} */ e) => $('scope').setAttribute('aria-expanded', String(e.newState === 'open')));
+$('scope').onclick = () => (isOpen($('scope-pop')) ? closeScope() : openScope());
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen($('scope-pop'))) { e.preventDefault(); closeScope(); } }, true);
 
 /** The location of the selected document, shown above its name. @param {Doc} m */
 function crumbEl(m) {

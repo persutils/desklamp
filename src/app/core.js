@@ -22,6 +22,14 @@
 /** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, matched?: number[], parts?: {name: string, number: string, id: number}[]}} Results */
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
+
+// Pop-up menus are popovers: the browser keeps one open at a time and closes it on a click elsewhere.
+/** @param {HTMLElement} pop */
+const isOpen = (pop) => pop.matches(':popover-open');
+/** Opens a pop-up; clicks on its source do not close it. @param {HTMLElement} pop @param {HTMLElement} source */
+const openPop = (pop, source) => { if (!isOpen(pop)) /** @type {any} */ (pop).showPopover({ source }); };
+/** @param {HTMLElement} pop */
+const closePop = (pop) => { if (isOpen(pop)) pop.hidePopover(); };
 const libUrl = (/** @type {string} */ id) => URL.createObjectURL(new Blob([$(id).textContent], { type: 'text/javascript' }));
 
 /** @type {typeof import('pdfjs-dist')} */

@@ -203,10 +203,18 @@ body[data-view="settings"] > header, body[data-view="settings"] > main, body[dat
 header { position: relative; }
 #searchrow { display: flex; gap: 8px; }
 #searchrow #q { flex: 1; min-width: 0; }
+#addfilter { anchor-name: --addfilter; }
+#scope { anchor-name: --scope; }
+#searchrow #q { anchor-name: --q; }
+/* Pop-ups open under their source, left edges aligned, and flip to right-aligned when the window is too narrow. */
+#recent-pop, #filter-pop, #scope-pop { inset: auto; margin: 4px 0 0; color: inherit; position-area: block-end span-inline-end; position-try-fallbacks: flip-inline; }
+#filter-pop { position-anchor: --addfilter; }
+#scope-pop { position-anchor: --scope; }
+#recent-pop { position-anchor: --q; }
 #addfilter, #scope { height: 40px; max-width: 45%; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; white-space: nowrap; }
 #scope .lbl { font-size: 12px; color: var(--fg3); }
 #scope b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-#scope-pop { position: absolute; z-index: 10; width: max-content; min-width: 240px; max-width: min(420px, calc(100vw - 32px)); max-height: 60vh; overflow-x: hidden; overflow-y: auto; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 8px; }
+#scope-pop { width: max-content; min-width: 240px; max-width: min(420px, calc(100vw - 32px)); max-height: 60vh; overflow-x: hidden; overflow-y: auto; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 8px; }
 #scope-pop h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg3); margin: 4px 8px; }
 #scope-pop button.item { display: flex; width: 100%; min-height: 32px; align-items: center; gap: 8px; text-align: left; font-weight: 400; background: transparent; border-color: transparent; }
 #scope-pop button.item:hover { background: var(--subtle-hover); }
@@ -217,7 +225,7 @@ header { position: relative; }
 .crumb button.seg { min-height: 0; padding: 0 2px; border: 0; background: transparent; font: inherit; font-weight: 400; color: var(--fg2); text-decoration: underline; }
 .crumb button.seg:hover { color: var(--brand-fg); background: var(--subtle-hover); }
 
-#recent-pop { position: absolute; left: 16px; top: 60px; z-index: 9; width: min(480px, calc(100vw - 32px)); background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 4px; }
+#recent-pop { width: min(480px, calc(100vw - 32px)); background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 4px; }
 #recent-pop .hd, #start h2 { display: flex; justify-content: space-between; align-items: center; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg3); margin: 0; padding: 6px 8px; }
 #start h2 { padding: 8px 0; }
 #recent-pop .hd button, #start h2 .clear { min-height: 24px; font-size: 12px; font-weight: 400; border-color: transparent; background: transparent; color: var(--brand-fg); }
@@ -243,7 +251,7 @@ header { position: relative; }
 #tips ul { margin: 4px 0; padding-left: 20px; }
 #tips button { min-height: 24px; padding: 0 4px; border: 0; background: transparent; font-weight: 400; color: var(--brand-fg); text-decoration: underline; }
 
-#filter-pop { position: absolute; z-index: 10; width: max-content; min-width: 240px; max-width: min(420px, calc(100vw - 32px)); max-height: 60vh; overflow-x: hidden; overflow-y: auto; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 8px; }
+#filter-pop { width: max-content; min-width: 240px; max-width: min(420px, calc(100vw - 32px)); max-height: 60vh; overflow-x: hidden; overflow-y: auto; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 8px; }
 #filter-pop h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg3); margin: 4px 8px; }
 #filter-pop .hint { color: var(--fg3); font-size: 12px; line-height: 16px; margin: 4px 8px; }
 #filter-pop button.item { display: flex; width: 100%; min-height: 32px; align-items: center; justify-content: space-between; gap: 12px; text-align: left; font-weight: 400; background: transparent; border-color: transparent; }

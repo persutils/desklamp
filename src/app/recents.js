@@ -12,7 +12,7 @@ function fillRecentSearches() {
   const pop = $('recent-pop');
   const list = recents('recentSearches');
   pop.replaceChildren();
-  if (!list.length || $('q').value) { pop.hidden = true; return; }
+  if (!list.length || $('q').value) { closePop(pop); return; }
   const hd = document.createElement('div');
   hd.className = 'hd';
   hd.append('Recent searches');
@@ -39,12 +39,10 @@ function fillRecentSearches() {
     row.append(b, x);
     pop.append(row);
   }
-  closeScope(false);
-  closeFilterPop(false);
-  pop.hidden = false;
+  openPop(pop, $('q'));
 }
 /** @param {string} term */
-function runRecent(term) { $('q').value = term; $('recent-pop').hidden = true; $('q').focus(); runSearch(); }
+function runRecent(term) { $('q').value = term; closePop($('recent-pop')); $('q').focus(); runSearch(); }
 
 /** Opens a document at its first page from the start screen. @param {Doc} m */
 async function openDocument(m) {

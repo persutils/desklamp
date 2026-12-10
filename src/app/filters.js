@@ -129,21 +129,6 @@ const FILTER_HINTS = { rev: 'revision', doc: 'document number', folder: 'folder'
 /** The filter field being typed at the end of the search box, with the part of its value typed so far. */
 const typingFilter = () => $('q').value.match(/(?:^|\s)(rev|doc|folder|type|page|modified|group|has):("?[^"\s]*)$/i);
 
-/**
- * Opens a pop-up menu under its button, left edges aligned, kept inside the window.
- * @param {HTMLElement} pop @param {HTMLElement} button
- */
-function placePop(pop, button) {
-  pop.style.left = '0px';
-  const room = /** @type {HTMLElement} */ (pop.offsetParent)?.clientWidth ?? innerWidth;
-  pop.style.left = `${Math.max(16, Math.min(button.offsetLeft, room - pop.offsetWidth - 16))}px`;
-  pop.style.top = `${button.offsetTop + button.offsetHeight + 4}px`;
-}
-addEventListener('resize', () => {
-  if (!$('filter-pop').hidden) placePop($('filter-pop'), $('addfilter'));
-  if (!$('scope-pop').hidden) placePop($('scope-pop'), $('scope'));
-});
-
 /** Lists filter fields, or the values of the field being typed. @param {boolean} [fields] */
 function showFilterPop(fields = false) {
   const pop = $('filter-pop');
@@ -160,7 +145,7 @@ function showFilterPop(fields = false) {
   if (typing) {
     const key = typing[1].toLowerCase(), part = typing[2].replace(/^"/, '').toLowerCase();
     const list = valuesFor(key).filter(([v]) => v.replace(/^[<>"]/, '').toLowerCase().startsWith(part));
-    if (!list.length) { pop.hidden = true; return; }
+    if (!list.length) { closePop(pop); return; }
     pop.append(Object.assign(document.createElement('h2'), { textContent: `${FILTER_NAMES[/** @type {'rev'} */ (key)]}` }));
     for (const [v, note] of list) {
       if (v) add(v, note, () => { $('q').value = $('q').value.replace(/(:)"?[^"\s]*$/, (/** @type {string} */ _, /** @type {string} */ c) => `${c}${v} `); closeFilterPop(false); $('q').focus(); runSearch(); });
@@ -172,16 +157,13 @@ function showFilterPop(fields = false) {
       const q = $('q'); q.value = `${q.value}${q.value && !/\s$/.test(q.value) ? ' ' : ''}${k}:`; q.focus(); showFilterPop();
     });
   }
-  closeScope(false);
-  $('recent-pop').hidden = true;
-  pop.hidden = false;
-  placePop(pop, $('addfilter'));
-  $('addfilter').setAttribute('aria-expanded', 'true');
+  openPop(pop, $('addfilter'));
 }
 /** @param {boolean} [focus] */
-function closeFilterPop(focus = true) { $('filter-pop').hidden = true; $('addfilter').setAttribute('aria-expanded', 'false'); if (focus) $('q').focus(); }
-$('addfilter').onclick = () => ($('filter-pop').hidden ? showFilterPop(true) : closeFilterPop(false));
-$('q').addEventListener('input', () => { if (typingFilter()) showFilterPop(); else if (!$('filter-pop').hidden) closeFilterPop(false); });
+function closeFilterPop(focus = true) { closePop($('filter-pop')); if (focus) $('q').focus(); }
+$('filter-pop').addEventListener('toggle', (/** @type {ToggleEvent} */ e) => $('addfilter').setAttribute('aria-expanded', String(e.newState === 'open')));
+$('addfilter').onclick = () => (isOpen($('filter-pop')) ? closeFilterPop(false) : showFilterPop(true));
+$('q').addEventListener('input', () => { if (typingFilter()) showFilterPop(); else closeFilterPop(false); });
 $('filter-pop').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
   const items = [...$('filter-pop').querySelectorAll('button')];
   const i = items.indexOf(/** @type {any} */ (document.activeElement));
@@ -189,8 +171,8 @@ $('filter-pop').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => 
   else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFilterPop(); }
 });
 $('q').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
-  if (e.key === 'ArrowDown' && !$('filter-pop').hidden) { e.preventDefault(); e.stopImmediatePropagation(); $('filter-pop').querySelector('button')?.focus(); }
-  else if (e.key === 'Escape' && !$('filter-pop').hidden) { e.preventDefault(); e.stopImmediatePropagation(); closeFilterPop(false); }
+  if (e.key === 'ArrowDown' && isOpen($('filter-pop'))) { e.preventDefault(); e.stopImmediatePropagation(); $('filter-pop').querySelector('button')?.focus(); }
+  else if (e.key === 'Escape' && isOpen($('filter-pop'))) { e.preventDefault(); e.stopImmediatePropagation(); closeFilterPop(false); }
 }, true);
 
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('filter-pop').hidden && e.target === $('addfilter')) { e.preventDefault(); e.stopPropagation(); closeFilterPop(); } }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen($('filter-pop')) && e.target === $('addfilter')) { e.preventDefault(); e.stopPropagation(); closeFilterPop(); } }, true);
