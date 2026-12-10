@@ -101,6 +101,29 @@ trail('page ready');
 if ($('q').value.trim()) runSearch(); // typed before the page was ready
 connect();
 
+// A new search: back to the search box with nothing typed, from the taskbar shortcut ("?new=1").
+function newSearch() {
+  const go = () => { $('q').value = ''; runSearch(); $('q').focus(); };
+  if (settingsOpen()) showSettings(false);
+  go();
+}
+if (new URLSearchParams(location.search).has('new')) newSearch();
+
+// Launched from Windows: "Open with DeskLamp" on a PDF searches for that document by its name, and the shortcut starts a
+// new search. A plain browser tab has no launch queue, so nothing happens there.
+/** @type {any} */ (window).launchQueue?.setConsumer(async (/** @type {any} */ launch) => {
+  const handle = launch.files?.[0];
+  if (handle) {
+    trail('opened with a document');
+    const name = String((await handle.getFile().catch(() => handle)).name || '').replace(/\.pdf$/i, '').trim();
+    if (name) {
+      const go = () => { $('q').value = name; runSearch(); $('q').focus(); };
+      if (settingsOpen()) showSettings(false);
+      go();
+    }
+  } else if (launch.targetURL && new URL(launch.targetURL).searchParams.has('new')) newSearch();
+});
+
 // Ask the browser to keep the saved index when disk space runs low. Not every browser or mode answers yes; searching works either way.
 navigator.storage?.persist?.().then((ok) => { keptStorage = ok; }, () => {});
 

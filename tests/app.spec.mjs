@@ -1221,3 +1221,28 @@ test('placeholder shapes clear once content is shown and stop animating with red
   expect(anim).toBe('none');
   expect(errors).toEqual([]);
 });
+
+test('"Open with" on a PDF searches for that document, and the new-search shortcut clears the box', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'launchQueue', { configurable: true, value: { setConsumer: (cb) => { window.launched = cb; } } });
+  });
+  const errors = await ready(page);
+  await page.evaluate(() => window.launched({ files: [{ kind: 'file', getFile: async () => new File([''], 'Hydraulic Pump HP-200.pdf') }], targetURL: location.href }));
+  await expect(page.locator('#q')).toHaveValue('Hydraulic Pump HP-200');
+  await expect(page.locator('#results')).toHaveAttribute('data-q', 'Hydraulic Pump HP-200');
+  expect(await topHit(page)).toBe('Hydraulic Pump HP-200.pdf p1');
+  await openSettings(page);
+  await page.evaluate(() => window.launched({ files: [], targetURL: `${location.href.split('?')[0]}?new=1` }));
+  await expect(page.locator('#settings')).toBeHidden();
+  await expect(page.locator('#q')).toHaveValue('');
+  await expect(page.locator('#q')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('a page opened without a launch queue (a plain tab) still starts, and "?new=1" starts a new search', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(window, 'launchQueue', { configurable: true, value: undefined }); });
+  const errors = await ready(page);
+  await page.goto(`${PAGE}?new=1`);
+  await expect(page.locator('#q')).toBeFocused();
+  expect(errors).toEqual([]);
+});
