@@ -310,6 +310,19 @@ test('Ctrl+K jumps to the search box, and an empty search suggests what to try',
   await expect(page.locator('#tips')).toBeHidden();
 });
 
+test('a document can be pinned to the start screen, and its reference copied', async ({ page }) => {
+  await ready(page);
+  await search(page, 'MS28775-228');
+  await page.getByRole('button', { name: 'Copy reference' }).click();
+  expect(await page.evaluate(() => window.copied.at(-1))).toMatch(/, page 3$/);
+  await page.getByRole('button', { name: 'Pin', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Unpin' })).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#q').fill('');
+  await expect(page.locator('#results')).toHaveAttribute('data-q', '');
+  await expect(page.locator('#start h2').first()).toHaveText('Pinned');
+  await expect(page.locator('#start .doc')).toHaveCount(1);
+});
+
 test('preview draws the page and highlights the words', async ({ page }) => {
   await ready(page);
   await search(page, 'MS28775-228');
