@@ -173,6 +173,15 @@ export const DOCS = {
     title: 'Scanned Sheet',
     pages: [[''], ['']],
   },
+  'DOC-30-PL-0001.pdf': {
+    title: '',
+    pages: [
+      ['#26 Zephyr Unit Parts Book', 'Document No. DOC-30-PL-0001'],
+      ['#16 2 Tools', 'Torque driver', 'TL-2201', 'Alignment jig  TL-2202  1'],
+      ['#16 3 Spare Parts', 'Zephyr filter cartridge  ZP-4410-02  2', 'Zephyr drive belt', 'ZP-5520', 'Released 2026-03-15 under 9.8.7'],
+      ['Zephyr seal kit  ZP-6630  1', '#16 4 Maintenance', 'Zephyr filter cartridge replacement. Part ZP-4410-02.'],
+    ],
+  },
   'broken.pdf': 'this is not a PDF',
 };
 
