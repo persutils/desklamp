@@ -42,12 +42,6 @@
       }
     }
   ],
-  "protocol_handlers": [
-    {
-      "protocol": "web+desklamp",
-      "url": "./diagnostics.html?link=%s"
-    }
-  ],
   "shortcuts": [
     {
       "name": "New search",
@@ -73,14 +67,5 @@
         }
       ]
     }
-  ],
-  "share_target": {
-    "action": "./diagnostics.html",
-    "method": "GET",
-    "params": {
-      "title": "title",
-      "text": "text",
-      "url": "url"
-    }
-  }
+  ]
 }
