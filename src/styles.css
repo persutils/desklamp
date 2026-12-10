@@ -23,7 +23,7 @@
   --shadow64: 0 0 8px light-dark(#0000001f, #0000003d), 0 32px 64px light-dark(#00000047, #00000066);
   --ease: cubic-bezier(0.33, 0, 0.67, 1);
   --fast: 100ms;
-  font: 400 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font: 400 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, "Segoe UI Symbol", "Segoe UI Emoji", sans-serif;
   background: var(--bg3);
   color: var(--fg1);
 }

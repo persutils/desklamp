@@ -3,6 +3,26 @@
 
 /** @typedef {{slots: any[], words: string[], phrase: string, terms?: string[]}} Query */
 
+/** Symbol-font characters (Symbol, Wingdings) that PDFs store as private-use code points, and their Unicode equivalents. */
+const SYMBOLS = new Map(Object.entries({
+  F0B7: '•', F0A7: '▪', F0A8: '☐', F06F: '☐', F071: '❑', F06E: '■', F0FC: '✓', F0FB: '✗', F0FE: '☑', F0D8: '➢',
+  F0AE: '→', F0AC: '←', F0AD: '↑', F0AF: '↓', F0B1: '±', F0A3: '≤', F0B3: '≥', F0B0: '°', F0D7: '×', F0B4: '×', F0B9: '≠',
+}).map(([k, v]) => [String.fromCharCode(parseInt(k, 16)), v]));
+
+/**
+ * Page text made safe to index and show: symbol-font characters become real Unicode, private-use,
+ * control, zero-width and replacement characters are dropped, and lines that become empty go.
+ * @param {string} text
+ */
+function cleanText(text) {
+  if (!/[\u0000-\u0008\u000b-\u001f\u007f\u00ad\u200b-\u200f\u2028\u2029\u2060\ue000-\uf8ff\ufeff\ufffd]/.test(text)) return text;
+  return text.split('\n').flatMap((line) => {
+    const out = line.replace(/[\ue000-\uf8ff]/g, (c) => SYMBOLS.get(c) ?? '')
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f\u00ad\u200b-\u200f\u2028\u2029\u2060\ufeff\ufffd]/g, '');
+    return line.trim() && !out.trim() ? [] : [out];
+  }).join('\n');
+}
+
 const DB_NAME = 'desklamp';
 const PAGE_ID = 100000; // page id = document id * PAGE_ID + page number
 
@@ -132,7 +152,7 @@ function safetyLines(lines) {
  * @returns {{h: string, hm: number[][], t: string, m: number[][]}}
  */
 function snippet(text, pq) {
-  const flat = text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim();
+  const flat = cleanText(text).replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim();
   const f = fold(flat.replace(/\n/g, ' '));
   let at = pq.phrase.includes(' ') ? f.indexOf(pq.phrase) : -1;
   if (at < 0) {
