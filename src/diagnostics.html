@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; manifest-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>DeskLamp feature check</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root {
+  color-scheme: light dark;
+  --fg1: light-dark(#242424, #ffffff);
+  --fg3: light-dark(#616161, #adadad);
+  --bg1: light-dark(#ffffff, #292929);
+  --bg3: light-dark(#f5f5f5, #141414);
+  --stroke1: light-dark(#d1d1d1, #666666);
+  --stroke2: light-dark(#e0e0e0, #525252);
+  --hover: light-dark(#f5f5f5, #383838);
+  --brand: light-dark(#0f6cbd, #115ea3);
+  --brand-fg: light-dark(#0f6cbd, #479ef5);
+  --ok: light-dark(#0e700e, #54b054);
+  --warn: light-dark(#835b00, #f2c661);
+  --bad: light-dark(#b10e1c, #dc626d);
+  font: 400 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  background: var(--bg3);
+  color: var(--fg1);
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; }
+main { max-width: 960px; margin: 0 auto; }
+h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 8px 0; }
+h2 { font-size: 16px; line-height: 22px; font-weight: 600; margin: 24px 0 8px; }
+a { color: var(--brand-fg); }
+button { font: inherit; color: inherit; min-height: 32px; padding: 0 12px; background: var(--bg1); border: 1px solid var(--stroke1); border-radius: 4px; font-weight: 600; cursor: pointer; }
+button:hover { background: var(--hover); }
+button.accent { background: var(--brand); color: #fff; border-color: transparent; padding: 0 20px; }
+button:disabled { cursor: default; opacity: .6; }
+:focus-visible { outline: 2px solid var(--brand-fg); outline-offset: 2px; }
+ol { padding-left: 24px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.hint { color: var(--fg3); font-size: 12px; line-height: 16px; }
+table { width: 100%; border-collapse: collapse; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: 8px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--stroke2); }
+th { font-weight: 600; }
+thead th { color: var(--fg3); font-size: 12px; }
+tbody tr:last-child > * { border-bottom: 0; }
+td:nth-child(2) { white-space: nowrap; font-weight: 600; }
+.s-yes { color: var(--ok); }
+.s-partial, .s-manifest { color: var(--warn); }
+.s-no { color: var(--bad); }
+.s-pending, .s-info { color: var(--fg3); }
+td .more { display: block; margin-top: 4px; }
+#drop { border: 2px dashed var(--stroke1); border-radius: 8px; padding: 12px; margin-top: 8px; text-align: center; color: var(--fg3); }
+#drop.over { border-color: var(--brand-fg); color: var(--fg1); }
+textarea { width: 100%; height: 160px; font: 12px/16px "Cascadia Mono", Consolas, monospace; background: var(--bg1); color: var(--fg1); border: 1px solid var(--stroke1); border-radius: 4px; padding: 8px; }
+#lab { position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none; }
+#lab .anc { anchor-name: --lab; position: absolute; left: 40px; top: 40px; width: 20px; height: 20px; }
+#lab .pos { position: absolute; position-anchor: --lab; top: anchor(bottom); left: anchor(left); width: 10px; height: 10px; }
+#lab .cq { container-type: inline-size; width: 200px; }
+#lab .cq > div { width: 100px; }
+@container (min-width: 150px) { #lab .cq > div { width: 50px; } }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="./">&larr; Back to DeskLamp</a></p>
+  <h1>Feature check</h1>
+  <p>Tries each browser feature DeskLamp could use and shows what works on this PC. Nothing is sent anywhere, and no file names or folder names appear in the results.</p>
+  <h2>How to run it</h2>
+  <ol>
+    <li>Open this page twice: once in an Edge tab, and once inside the installed DeskLamp app (Settings &rarr; Troubleshooting &rarr; Feature check). Some features only work in the installed app.</li>
+    <li>Wait a few seconds while the automatic checks finish.</li>
+    <li>Use the buttons in the rows marked "Not tested yet": a folder (best a small scratch folder, for example inside OneDrive), the drop box, the idle permission and the share panel. Where a row asks you to change a file in File Explorer, add, rename or delete any file in the folder you chose.</li>
+    <li>Press Copy results and paste the text into the chat. Do this in both the tab and the installed app.</li>
+  </ol>
+  <div class="row">
+    <button id="copy" class="accent">Copy results</button>
+    <button id="rerun">Run automatic checks again</button>
+    <button id="forget">Forget test data</button>
+    <span id="live" role="status"></span>
+  </div>
+  <p id="summary"></p>
+  <div id="tables"></div>
+  <div id="drop" tabindex="0" role="group" aria-label="Drop box for the drag and drop check">Drop a folder or a PDF file here</div>
+  <h2>Results text</h2>
+  <p class="hint">This is what Copy results puts on the clipboard. Select it here if copying is blocked.</p>
+  <textarea id="out" readonly aria-label="Results text"></textarea>
+  <div id="lab" aria-hidden="true">
+    <div class="anc"></div><div class="pos"></div>
+    <div class="cq"><div></div></div>
+    <div id="lab-text">text</div>
+    <div id="lab-pop" popover>x</div>
+  </div>
+</main>
+<script>/*DIAGNOSTICS*/</script>
+</body>
+</html>
