@@ -941,8 +941,11 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     await search(page, 'MS28775-228');
     await expect(page.locator('#pv-canvas')).toBeVisible();
     await search(page, 'hydraulic');
+    const before = await page.locator('#pv-head').textContent();
     await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(1000);
+    // The preview switches to the next page; then let a number of frames pass so a blank canvas would be seen.
+    await expect(page.locator('#pv-head')).not.toHaveText(before ?? '');
+    await page.evaluate(() => new Promise((done) => { let n = 0; const f = () => (++n < 60 ? requestAnimationFrame(f) : done(undefined)); requestAnimationFrame(f); }));
     expect(await page.evaluate(() => /** @type {any} */ (window).blankSeen)).toBe(0);
   });
 }
