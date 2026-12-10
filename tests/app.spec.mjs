@@ -553,7 +553,8 @@ test('copied details keep error types but mask error words', async ({ page }) =>
     console.warn('Warning: could not open "Pump Document HP-200.pdf" for term pressure');
     setTimeout(() => { throw new RangeError('Boom pumpword'); }, 0);
   });
-  await page.waitForTimeout(100);
+  await page.waitForFunction(() => document.readyState === 'complete');
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
   const report = await copiedDetails(page);
   expect(report).toContain('== Errors and warnings');
   expect(report).toMatch(/error: TypeError \[Words\]/);

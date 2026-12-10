@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -39,8 +43,18 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    timeout-minutes: 10
     steps:
-      - run: gh pr merge --squash --delete-branch "$PR"
+      - name: Merge, updating the branch from main when it has fallen behind
+        run: |
+          for attempt in 1 2 3 4; do
+            if gh pr merge --squash --delete-branch "$PR"; then exit 0; fi
+            echo "Merge attempt $attempt failed; updating the branch from main."
+            # Fails for a real conflict, which needs a manual fix.
+            gh api -X PUT "repos/$GH_REPO/pulls/$PR/update-branch" || true
+            sleep $((attempt * 10))
+          done
+          exit 1
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
