@@ -199,7 +199,7 @@ test('running headers and footers are not indexed, but real content is', async (
     await search(page, q);
     expect(await topHit(page), q).not.toContain('Cooler Servicing');
   }
-  await search(page, 'lid bolts');
+  await search(page, 'lid clips');
   expect(await topHit(page)).toBe('Cooler Servicing.pdf p3');
 });
 
@@ -642,10 +642,10 @@ function fakeDocumentFolders(folders) {
 test('several documents folders are searched together and can be removed', async ({ browser }) => {
   const b64 = (name) => readFileSync(join(dir, 'Documents', name)).toString('base64');
   const readable = Object.keys(DOCS).filter((n) => !n.includes('/'));
-  const extra = makePdf([['Gasket torque sequence', 'Tighten in a star pattern']], 'Gasket Guide').toString('base64');
+  const extra = makePdf([['Lamp shade sequence', 'Turn in a star pattern']], 'Lamp Guide').toString('base64');
   const folders = [
     { name: 'Documents', files: Object.fromEntries(readable.map((n) => [n, b64(n)])) },
-    { name: 'Extra', files: { 'Gasket Guide.pdf': extra } },
+    { name: 'Extra', files: { 'Lamp Guide.pdf': extra } },
   ];
   const open = async (list) => {
     const page = await (await browser.newContext()).newPage();
@@ -664,8 +664,8 @@ test('several documents folders are searched together and can be removed', async
   await a.keyboard.press('Escape');
   await expect(a.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
   await expect(a.locator('#progress')).toBeEmpty();
-  await search(a, 'gasket torque');
-  expect(await topHit(a)).toBe('Extra:Gasket Guide.pdf p1');
+  await search(a, 'lamp shade');
+  expect(await topHit(a)).toBe('Extra:Lamp Guide.pdf p1');
   await search(a, '45-1120');
   expect(await topHit(a)).toBe('Oscillator Unit OU-200.pdf p2');
   // Removing a folder drops its documents.
@@ -675,7 +675,7 @@ test('several documents folders are searched together and can be removed', async
   await rm.click();
   await expect(a.locator('#folders-list li')).toHaveCount(1);
   await a.keyboard.press('Escape');
-  await search(a, 'gasket torque');
+  await search(a, 'lamp shade');
   await expect(a.locator('#results .group[data-path^="Extra:"]')).toHaveCount(0);
   await search(a, '45-1120');
   expect(await topHit(a)).toBe('Oscillator Unit OU-200.pdf p2');
@@ -720,10 +720,10 @@ test('an index saved before there was one per source is reused without reading d
 test('an index of several sources saved the old way is rebuilt from the stored text, not the documents', async ({ browser }) => {
   const readable = Object.keys(DOCS).filter((n) => !n.includes('/'));
   const b64 = (name) => readFileSync(join(dir, 'Documents', name)).toString('base64');
-  const extra = makePdf([['Gasket torque sequence', 'Tighten in a star pattern']], 'Gasket Guide').toString('base64');
+  const extra = makePdf([['Lamp shade sequence', 'Turn in a star pattern']], 'Lamp Guide').toString('base64');
   const folders = [
     { name: 'Documents', files: Object.fromEntries(readable.map((n) => [n, b64(n)])) },
-    { name: 'Extra', files: { 'Gasket Guide.pdf': extra } },
+    { name: 'Extra', files: { 'Lamp Guide.pdf': extra } },
   ];
   const page = await (await browser.newContext()).newPage();
   await page.addInitScript(fakeDocumentFolders, folders);
@@ -741,8 +741,8 @@ test('an index of several sources saved the old way is rebuilt from the stored t
   await reopened.addInitScript(fakeDocumentFolders, []);
   await reopened.goto(PAGE); // same origin, same storage: starts with the older saved index
   await expect(reopened.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
-  await search(reopened, 'gasket torque');
-  expect(await topHit(reopened)).toBe('Extra:Gasket Guide.pdf p1');
+  await search(reopened, 'lamp shade');
+  expect(await topHit(reopened)).toBe('Extra:Lamp Guide.pdf p1');
   await search(reopened, '45-1120');
   expect(await topHit(reopened)).toBe('Oscillator Unit OU-200.pdf p2');
 });
@@ -752,7 +752,7 @@ test('shows the name from the first page, and corrections are kept and searchabl
   await search(page, 'cylinder servicing');
   expect(await topHit(page)).toBe('DOC-11-GD-0008.pdf p1');
   await expect(page.locator('#results .top h2')).toHaveText('Storage Cylinder Servicing');
-  await search(page, 'argon');
+  await search(page, 'clean water');
   await expect(page.locator('#results .top .p')).toHaveText('p. 2');
   await expect(page.locator('#results .top .s')).toHaveText('≈ 2 Prefill');
   await expect(page.locator('#results .top .loc')).toHaveText('DOC-11-GD-0008');
@@ -767,7 +767,7 @@ test('shows the name from the first page, and corrections are kept and searchabl
   expect(await topHit(page)).toMatch(/^DOC-11-GD-0008\.pdf p/);
   await page.reload();
   await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
-  await search(page, 'argon');
+  await search(page, 'clean water');
   await expect(page.locator('#results .top h2')).toHaveText('Cylinder prefill card');
   await expect(page.locator('#results .top .rev')).toHaveText('Rev C');
 });
@@ -865,7 +865,7 @@ test('detects headings, revision, titles and printed pages from varied layouts',
   await expect(page.locator('#results .top .s')).toContainText('Housing Inspection');
   await expect(page.locator('#results .top .s')).not.toContainText('NOTE');
   await search(page, 'frame clamps');
-  await expect(page.locator('#results .top .s')).toContainText('3 Gasket Removal');
+  await expect(page.locator('#results .top .s')).toContainText('3 Panel Removal');
   // "n/N" footers are used when they keep a steady offset, even if N is not the document's length.
   await search(page, 'sensor mount calibration three');
   await expect(page.locator('#results .top .p')).toContainText('p. 3 (5)');
@@ -881,7 +881,7 @@ for (const scheme of ['light', 'dark']) {
     expect(onWelcome).toEqual([]);
     await page.reload();
     await ready(page);
-    await search(page, 'torque');
+    await search(page, 'weight');
     await page.addScriptTag({ path: join(import.meta.dirname, '..', 'node_modules', 'axe-core', 'axe.min.js') });
     const found = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)));
     expect(found).toEqual([]);
@@ -927,8 +927,8 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
 test('Reindex reads only new or changed documents per folder, and Rebuild reads everything again', async ({ browser }) => {
   const b64 = (name) => readFileSync(join(dir, 'Documents', name)).toString('base64');
   const readable = Object.keys(DOCS).filter((n) => !n.includes('/'));
-  const gasket = makePdf([['Gasket torque sequence', 'Tighten in a star pattern']], 'Gasket Guide').toString('base64');
-  const seal = makePdf([['Seal replacement kit', 'Use the orange lubricant']], 'Seal Guide').toString('base64');
+  const lamp = makePdf([['Lamp shade sequence', 'Turn in a star pattern']], 'Lamp Guide').toString('base64');
+  const label = makePdf([['Label replacement kit', 'Use the orange marker']], 'Label Guide').toString('base64');
   const page = await (await browser.newContext()).newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -950,7 +950,7 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
     window.showDirectoryPicker = async () => dir;
     window.progress = [];
     new MutationObserver(() => window.progress.push(document.querySelector('#progress')?.textContent)).observe(document, { subtree: true, childList: true, characterData: true });
-  }, { ...Object.fromEntries(readable.map((n) => [n, b64(n)])), 'Gasket Guide.pdf': gasket });
+  }, { ...Object.fromEntries(readable.map((n) => [n, b64(n)])), 'Lamp Guide.pdf': lamp });
   await page.goto(PAGE);
   await page.locator('#pick').click();
   await expect(page.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
@@ -965,25 +965,25 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
 
   // One document changed, one removed, one added: only those are read.
   await page.evaluate(([s]) => {
-    window.docs['Gasket Guide.pdf'].t = 5000;
+    window.docs['Lamp Guide.pdf'].t = 5000;
     delete window.docs['Shelf Bracket.pdf'];
-    window.docs['Seal Guide.pdf'] = { b64: s, t: 1000 };
-  }, [seal]);
+    window.docs['Label Guide.pdf'] = { b64: s, t: 1000 };
+  }, [label]);
   await page.locator('#folders-list li').getByRole('button', { name: /^Check for changes/ }).click();
   await expect(page.locator('#reading-note')).toContainText('1 new, 1 changed, 1 removed');
   await page.locator('#changes summary').click();
   const list = page.locator('#changes-list');
   await expect(list).toContainText('Changed (1)');
-  await expect(list).toContainText('Gasket Guide.pdf');
+  await expect(list).toContainText('Lamp Guide.pdf');
   await expect(list).toContainText('Text unchanged');
   await expect(list).toContainText('New (1)');
-  await expect(list).toContainText('Seal Guide.pdf');
+  await expect(list).toContainText('Label Guide.pdf');
   await expect(list).toContainText('Removed (1)');
   await expect(list).toContainText('Shelf Bracket.pdf');
   expect(await page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await page.keyboard.press('Escape');
-  await search(page, 'orange lubricant');
-  expect(await topHit(page)).toBe('Seal Guide.pdf p1');
+  await search(page, 'orange marker');
+  expect(await topHit(page)).toBe('Label Guide.pdf p1');
   await expect(page.locator('.group[data-path="Shelf Bracket.pdf"]')).toHaveCount(0);
 
   // Rebuild asks first, then reads every document again.
@@ -1030,7 +1030,7 @@ test('a folder that contains an existing source merges it without reading its do
   const library = Object.fromEntries(readable.map((n) => [n, b64(n)]));
   const root = {
     Library: library,
-    Reference: { 'Gasket Guide.pdf': makePdf([['Gasket torque sequence', 'Tighten in a star pattern']], 'Gasket Guide').toString('base64') },
+    Reference: { 'Lamp Guide.pdf': makePdf([['Lamp shade sequence', 'Turn in a star pattern']], 'Lamp Guide').toString('base64') },
     Photos: { 'Toaster Notes.pdf': makePdf([['Toaster lever rebuild']], 'Toasters').toString('base64') },
   };
   const errors = [];
@@ -1060,8 +1060,8 @@ test('a folder that contains an existing source merges it without reading its do
   await expect(page.locator('#count')).toContainText(`${readable.length + 2} documents`);
   await search(page, '45-1120');
   expect(await topHit(page)).toBe('Cloud:Library/Oscillator Unit OU-200.pdf p2');
-  await search(page, 'gasket torque');
-  expect(await topHit(page)).toBe('Cloud:Reference/Gasket Guide.pdf p1');
+  await search(page, 'lamp shade');
+  expect(await topHit(page)).toBe('Cloud:Reference/Lamp Guide.pdf p1');
 
   // Leaving a subfolder out drops its documents from search; ticking it brings them back.
   await openSettings(page);
@@ -1171,12 +1171,12 @@ test('part numbers and groups are found from headings, with names, and filter re
   await ready(page);
   // Detection of part-number-like tokens and their names.
   const found = await page.evaluate(() => ({
-    parts: partsIn('Seal ZP-6630 qty 1 on 2026-03-15, section 9.8.7, page 10-20, plain 1500 psi, DOC-12-MA-0034').join(' '),
-    rows: partRows('Torque driver\nTL-2201\nAlignment jig  TL-2202  1\nDrive belt ZP-5520 2').map((r) => `${r.name}|${r.number}`),
-    flags: Array.from(pageFlags(['2 Tools\nTL-2201', 'Jig TL-2202', '3 Other\nZP-1111'], [{ words: ['tools'] }])),
+    parts: partsIn('Clip ZP-6630 qty 1 on 2026-03-15, section 9.8.7, page 10-20, plain 1500 rpm, DOC-12-MA-0034').join(' '),
+    rows: partRows('Screwdriver\nTL-2201\nMeasuring tape  TL-2202  1\nDrive belt ZP-5520 2').map((r) => `${r.name}|${r.number}`),
+    flags: Array.from(pageFlags(['2 Tools\nTL-2201', 'Tape TL-2202', '3 Other\nZP-1111'], [{ words: ['tools'] }])),
   }));
   expect(found.parts).toBe('ZP-6630 DOC-12-MA-0034');
-  expect(found.rows).toEqual(['Torque driver|TL-2201', 'Alignment jig|TL-2202', 'Drive belt|ZP-5520']);
+  expect(found.rows).toEqual(['Screwdriver|TL-2201', 'Measuring tape|TL-2202', 'Drive belt|ZP-5520']);
   expect(found.flags).toEqual([129, 129, 128]);
   // Set the groups in Settings.
   await openSettings(page);
@@ -1188,7 +1188,7 @@ test('part numbers and groups are found from headings, with names, and filter re
   await expect(page.locator('#filters .chip')).toHaveText(/Group.*parts/);
   await expect(page.locator('#parts')).toBeVisible();
   const rows = await page.locator('#parts li').evaluateAll((l) => l.map((x) => x.querySelector('span')?.textContent + '|' + x.querySelector('.num')?.textContent));
-  expect(rows).toEqual(expect.arrayContaining(['Zephyr filter cartridge|ZP-4410-02', 'Zephyr drive belt|ZP-5520', 'Zephyr seal kit|ZP-6630']));
+  expect(rows).toEqual(expect.arrayContaining(['Zephyr filter cartridge|ZP-4410-02', 'Zephyr drive belt|ZP-5520', 'Zephyr clip kit|ZP-6630']));
   expect(rows.some((r) => r.includes('TL-22'))).toBe(false);
   // Pages: spare parts page 3 and page 4 before the next numbered heading (the seal kit line); not the upkeep line.
   expect((await page.locator('#results .opt:not(.more) .p').allInnerTexts()).sort()).toEqual(['p. 3', 'p. 4']);
