@@ -56,6 +56,12 @@ const trail = (what) => pushCapped(actionTrail, { t: sinceStart(), what }, 40);
 /** Notes how long something took. @param {string} name @param {number} ms */
 const timed = (name, ms) => pushCapped(timings[name] ||= [], Math.round(ms), 30);
 
+/** Memory used by the page's own scripts (not the index worker), when the browser reports it. */
+function heapMb() {
+  const used = /** @type {any} */ (performance).memory?.usedJSHeapSize;
+  return used ? `${Math.round(used / 1048576)} MB` : '?';
+}
+
 /** Lines describing the browser and window. */
 function environmentLines() {
   const ua = navigator.userAgent;
@@ -67,7 +73,7 @@ function environmentLines() {
     `window ${innerWidth}x${innerHeight}, screen ${screen.width}x${screen.height}, devicePixelRatio ${devicePixelRatio} (OS scaling times browser zoom), page scale ${visualViewport?.scale ?? 1}`,
     `theme ${media('(prefers-color-scheme: dark)') ? 'dark' : 'light'}, forced colors ${media('(forced-colors: active)') ? 'on' : 'off'}, ` +
       `reduced motion ${media('(prefers-reduced-motion: reduce)') ? 'on' : 'off'}, high contrast ${media('(prefers-contrast: more)') ? 'on' : 'off'}`,
-    `cores ${navigator.hardwareConcurrency}, memory ${/** @type {any} */ (navigator).deviceMemory ?? '?'} GB, language ${navigator.language}`,
+    `page memory ${heapMb()}, cores ${navigator.hardwareConcurrency}, memory ${/** @type {any} */ (navigator).deviceMemory ?? '?'} GB, language ${navigator.language}`,
   ];
 }
 
