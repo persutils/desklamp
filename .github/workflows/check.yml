@@ -93,10 +93,15 @@ jobs:
     steps:
       # Retries only the merge. Updating the branch from main here would push with the workflow
       # token, which starts no Check run, so the new head would never get the required status.
+      # The commit message is the pull request title and description, set here so GitHub does not
+      # add its default list of branch commits and Co-authored-by lines. The commit author is the bot.
       - name: Merge, retrying transient failures
         run: |
+          body=""
+          if [ "$AUTHOR" != "dependabot[bot]" ]; then body=$(gh pr view "$PR" --json body --jq .body); fi
           for delay in 15 30 60 120 0; do
-            if gh pr merge --squash --delete-branch --match-head-commit "$SHA" "$PR"; then exit 0; fi
+            if gh pr merge --squash --delete-branch --match-head-commit "$SHA" \
+              --subject "$TITLE (#$PR)" --body "$body" --author-email "$BOT_EMAIL" "$PR"; then exit 0; fi
             if [ "$(gh pr view "$PR" --json state --jq .state)" = MERGED ]; then exit 0; fi
             if [ "$delay" -gt 0 ]; then
               echo "Merge failed; retrying in ${delay}s."
@@ -110,3 +115,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
