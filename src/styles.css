@@ -237,3 +237,10 @@ header { position: relative; }
 #sortbar select { height: 28px; margin-left: 4px; padding: 0 8px; background: var(--bg1); color: var(--fg1); border: 1px solid var(--stroke1); border-radius: var(--r-md); font: inherit; }
 #sortbar[hidden] { display: none; }
 .settings-body a { color: var(--brand-fg); }
+
+/* Window Controls Overlay: keep content below the window buttons and let the empty title bar drag the window. */
+#titlebar { display: none; }
+@media (display-mode: window-controls-overlay) {
+  #titlebar { display: block; position: fixed; left: 0; top: 0; width: 100%; height: env(titlebar-area-height, 0px); app-region: drag; -webkit-app-region: drag; }
+  body { padding-top: env(titlebar-area-height, 0px); }
+}

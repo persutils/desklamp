@@ -32,8 +32,8 @@ test('feature check page runs, reports every row and copies text without names',
   const pending = await page.locator('tbody tr', { hasText: 'Not tested yet' }).locator('th').allTextContents();
   const needsClick = /^(File System Access|Folder access remembered|FileSystemObserver: sees changes made by (this page|other apps)|Idle Detection|Async Clipboard)/;
   expect(pending.filter((n) => !needsClick.test(n))).toEqual([]);
-  const noted = await page.locator('tbody tr', { hasText: 'Needs manifest' }).count();
-  expect(noted).toBeGreaterThan(2); // protocol handler, shortcuts, file handling etc. are not declared yet
+  expect(await page.locator('tbody tr', { hasText: 'Needs manifest' }).count()).toBe(0); // every manifest feature is declared
+  await expect(page.locator('tbody tr', { hasText: 'the manifest declares' })).not.toHaveCount(0);
   await page.getByRole('button', { name: 'Copy results' }).click();
   await expect(page.locator('#live')).toHaveText('Results copied.');
   const text = await page.locator('#out').inputValue();

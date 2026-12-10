@@ -14,7 +14,7 @@ const MARK = { pending: '○', yes: '✓', partial: '◐', no: '✕', manifest: 
 const GROUPS = /** @type {[string, [string, string, string?][]][]} */ ([
   ['Files and folders', [
     ['fsa', 'File System Access: pick a folder and read it', 'Choose folder'],
-    ['fsa-keep', 'Folder access remembered after reopening'],
+    ['fsa-keep', 'Folder access remembered after reopening', 'Allow again'],
     ['fso-own', 'FileSystemObserver: sees changes made by this page'],
     ['fso-ext', 'FileSystemObserver: sees changes made by other apps'],
     ['fso-opfs', 'FileSystemObserver on private storage'],
@@ -189,11 +189,11 @@ const writeTemp = (/** @type {any} */ dir, /** @type {string} */ name) => async 
 };
 
 /** Row result for a feature that is declared in the manifest. */
-function declared(/** @type {boolean} */ apiOk, /** @type {string} */ key, /** @type {string} */ api, /** @type {(m: any) => boolean} */ test = (m) => !!m[key]) {
+function declared(/** @type {boolean} */ apiOk, /** @type {string} */ key, /** @type {string} */ api, /** @type {(m: any) => boolean} */ test = (m) => !!m[key], /** @type {string} */ how = 'Try it from the installed app to confirm.') {
   if (!apiOk) return /** @type {[Status, string]} */ (['no', `${api} is missing in this browser.`]);
   if (!manifest) return /** @type {[Status, string]} */ (['partial', `${api} exists. The manifest could not be read here, so open this page from the https site.`]);
   if (!test(manifest)) return /** @type {[Status, string]} */ (['manifest', `${api} exists. Add "${key}" to the manifest to test it.`]);
-  return /** @type {[Status, string]} */ (['partial', `${api} exists and the manifest declares "${key}". Try it from the installed app to confirm.`]);
+  return /** @type {[Status, string]} */ (['partial', `${api} exists and the manifest declares "${key}". ${how}`]);
 }
 
 // ---- automatic checks ----
@@ -208,7 +208,7 @@ const AUTO = {
     if (r.error) return ['partial', `Observer failed: ${r.error}.`];
     return ['yes', `Reported ${r.types.join(', ')} after ${r.ms} ms.`];
   },
-  async 'filehandling'() { return declared('launchQueue' in window, 'file_handlers', 'launchQueue'); },
+  async 'filehandling'() { return declared('launchQueue' in window, 'file_handlers', 'launchQueue', undefined, 'In File Explorer, right-click a PDF, choose Open with, then DeskLamp. This page opens and shows the result.'); },
   async dnd() {
     const ok = 'getAsFileSystemHandle' in DataTransferItem.prototype;
     return ok ? ['partial', 'Browser supports reading dropped folders. Drop something on the box at the bottom to confirm.'] : ['no', 'Dropped items cannot give folder handles here.'];
@@ -275,22 +275,22 @@ const AUTO = {
     const m = ['standalone', 'window-controls-overlay', 'minimal-ui', 'browser'].find((x) => matchMedia(`(display-mode: ${x})`).matches);
     return ['info', standalone ? `Installed app (display mode ${m}).` : 'Browser tab. Run this page in the installed app too.'];
   },
-  async protocol() { return declared(typeof N.registerProtocolHandler === 'function', 'protocol_handlers', 'registerProtocolHandler'); },
+  async protocol() { return declared(typeof N.registerProtocolHandler === 'function', 'protocol_handlers', 'registerProtocolHandler', undefined, 'The link scheme is web+desklamp. Needs a link in another app to confirm; Edge asks once to allow it.'); },
   async shortcuts() {
     if (!manifest) return ['partial', 'The manifest could not be read here, so open this page from the https site.'];
-    return manifest.shortcuts?.length ? ['partial', `The manifest declares ${manifest.shortcuts.length} shortcut(s). Right-click the installed app on the taskbar to confirm.`] : ['manifest', 'Add "shortcuts" to the manifest to test it. Needs the installed app.'];
+    return manifest.shortcuts?.length ? ['partial', `The manifest declares ${manifest.shortcuts.length} shortcut(s). Right-click the installed app on the taskbar, then choose Feature check.`] : ['manifest', 'Add "shortcuts" to the manifest to test it. Needs the installed app.'];
   },
   async wco() {
     if (!N.windowControlsOverlay) return ['no', 'Window Controls Overlay is missing in this browser.'];
     if (N.windowControlsOverlay.visible) return ['yes', 'The overlay is active in this window.'];
-    return declared(true, 'display_override', 'The API', (m) => Array.isArray(m.display_override) && m.display_override.includes('window-controls-overlay'));
+    return declared(true, 'display_override', 'The API', (m) => Array.isArray(m.display_override) && m.display_override.includes('window-controls-overlay'), 'Reopen the installed app; use the toggle button next to the window buttons if it is off.');
   },
-  async launch() { return declared('launchQueue' in window, 'launch_handler', 'launchQueue'); },
+  async launch() { return declared('launchQueue' in window, 'launch_handler', 'launchQueue', undefined, 'With the app open, use a taskbar shortcut or Open with on a PDF: the open window should be reused, with no second window.'); },
   async badging() {
     if (!N.setAppBadge) return ['no', 'Badging is missing in this browser.'];
     try { await N.setAppBadge(1); await N.clearAppBadge(); return ['yes', 'Set and cleared the icon badge without an error.']; } catch (e) { return ['partial', `The badge call failed (${/** @type {any} */ (e)?.name}). It usually works only in the installed app.`]; }
   },
-  async 'share-target'() { return declared(true, 'share_target', 'The feature'); },
+  async 'share-target'() { return declared(true, 'share_target', 'The feature', undefined, 'In another app, use Share and choose DeskLamp.'); },
   async login() { return ['info', 'Not a web feature. Turned on in Edge: Apps, Manage apps, DeskLamp, "Start app on sign-in".']; },
   async yield() {
     const s = W.scheduler;
@@ -387,9 +387,10 @@ const AUTO = {
   async 'fsa-keep'() {
     if (!W.showDirectoryPicker) return ['no', 'Folder picking is missing in this browser.'];
     const h = await idbGet('dir');
-    if (!h) return ['pending', 'Choose a folder in the row above, then reload this page and look here.'];
+    const visits = `This page has been opened ${visitCount} time(s) on this PC.`;
+    if (!h) return ['pending', `No folder is stored yet. Choose one in the first row, then reopen. ${visits}`];
     const state = await h.queryPermission({ mode: 'readwrite' });
-    return state === 'granted' ? ['yes', 'The folder chosen earlier is still allowed with no click.'] : ['partial', 'The folder is remembered but needs a click to allow it again.'];
+    return state === 'granted' ? ['yes', `The folder chosen earlier is still allowed with no click. ${visits}`] : ['partial', `The folder is stored but needs a click to allow it again (state: ${state}). Use Allow again and look for an "every visit" choice. ${visits}`];
   },
 };
 
@@ -418,6 +419,13 @@ const ACTIONS = {
     if (!ext) set('fso-ext', 'partial', 'No change from other apps was reported within 30 s. Either nothing was changed, or Edge does not report outside changes.');
     else if (ext.error) set('fso-ext', 'no', `Observer failed: ${ext.error}.`);
     else set('fso-ext', 'yes', `Reported ${ext.types.join(', ')} after ${ext.ms} ms.`);
+  },
+  async 'fsa-keep'() {
+    const h = await idbGet('dir');
+    if (!h) { set('fsa-keep', 'pending', 'No folder is stored yet. Choose one in the first row.'); return; }
+    const before = await h.queryPermission({ mode: 'readwrite' });
+    const after = await h.requestPermission({ mode: 'readwrite' });
+    set('fsa-keep', after === 'granted' ? 'partial' : 'no', `Asked to allow the stored folder: was ${before}, now ${after}. Close and reopen the app, then check whether it says Supported without a click.`);
   },
   async 'idle-det'() {
     if (!W.IdleDetector) { set('idle-det', 'no', 'Idle Detection is missing in this browser.'); return; }
@@ -457,7 +465,10 @@ drop.ondrop = async (/** @type {DragEvent} */ e) => {
 };
 
 // ---- run ----
+let visitCount = 0;
 async function runAuto() {
+  visitCount = ((await idbGet('visits').catch(() => 0)) || 0) + 1;
+  await idbSet('visits', visitCount).catch(() => {});
   const note = document.querySelector('link[rel=manifest]');
   manifest = null;
   try { manifest = await (await fetch(/** @type {HTMLLinkElement} */ (note).href)).json(); } catch { manifest = null; }
@@ -468,6 +479,16 @@ async function runAuto() {
     } catch (e) { fail(id, e); }
   }));
   live('Automatic checks finished.');
+  // Results of opening the app through a PDF, a link, a shortcut or Share (counts and kinds only).
+  W.launchQueue?.setConsumer((/** @type {any} */ params) => {
+    const q = new URLSearchParams(location.search);
+    const files = params.files?.length || 0;
+    if (files) set('filehandling', 'yes', `Opened with Open with, ${files} file(s) received.`);
+    if (q.has('link')) set('protocol', 'yes', 'Opened from a web+desklamp link.');
+    if (q.has('shortcut')) set('shortcuts', 'yes', 'Opened from a taskbar shortcut.');
+    if (q.has('text') || q.has('title') || q.has('url')) set('share-target', 'yes', 'Opened with shared content.');
+    set('launch', 'yes', 'A launch reached this page. Check that no second window opened when the app was already open.');
+  });
 }
 
 $('copy').onclick = async () => {
