@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob: 'self'; manifest-src 'self'; style-src 'unsafe-inline'; img-src 'self' blob: data:; font-src blob: data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>DeskLamp</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0f6cbd">
+<style>/*STYLES*/</style>
+</head>
+<body>
+<header>
+  <input id="q" type="search" role="combobox" aria-label="Search documents" placeholder="Search documents" aria-controls="results"
+    aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus>
+  <p id="banner" role="status" hidden></p>
+</header>
+<main>
+  <section id="setup" hidden>
+    <h1>Set up DeskLamp on this PC</h1>
+    <p>Two folders, once per PC. Nothing leaves this PC except the index file DeskLamp saves in its own folder.</p>
+    <p>If DeskLamp's folder was shared with you as read-only, choose it in step 1 and skip step 2. You will be asked for the documents folder only when you open or preview a result.</p>
+    <ol>
+      <li><b>DeskLamp's folder</b>, the OneDrive folder this page is in. The index is kept there, so other PCs are ready in seconds.
+        <br><button id="pick-data" class="accent">Choose DeskLamp's folder</button> <span id="data-done" hidden>✓</span></li>
+      <li><b>Documents folder.</b> New or changed documents are read in the background; you can search meanwhile. You can add more folders later with Documents folders.
+        <br><button id="pick" class="accent">Choose documents folder</button>
+        <label id="pick-old-wrap">or the older way, which asks every visit: <input id="pick-old" type="file" webkitdirectory></label></li>
+    </ol>
+  </section>
+  <section id="list" aria-label="Results">
+    <div id="types" role="toolbar" aria-label="Document types"></div>
+    <div id="results" role="listbox" aria-label="Results"></div>
+    <p id="empty"></p>
+  </section>
+  <section id="preview" aria-label="Page preview">
+    <div id="pv-head"></div>
+    <div id="pv-body"><canvas id="pv-canvas" hidden></canvas><canvas id="pv-marks" hidden></canvas></div>
+  </section>
+</main>
+<footer>
+  <span id="count" role="status" aria-live="polite"></span>
+  <span id="progress"></span>
+  <details id="problems" hidden><summary></summary><div><ul></ul></div></details>
+  <span class="grow"></span>
+  <button id="reconnect" hidden>Allow folder access</button>
+  <label id="recheck-wrap" hidden>Check folder <input id="recheck" type="file" webkitdirectory></label>
+  <button id="changes-open" hidden>What changed</button>
+  <button id="data">DeskLamp folder</button>
+  <button id="change">Documents folders</button>
+  <button id="reindex">Reindex</button>
+  <span id="viewer-note" hidden>Viewing shared library <button id="viewer-leave" title="Forget the shared folder on this PC and go back to setup">Stop viewing</button></span>
+  <span id="version" title="Version and build date">/*VERSION*/</span>
+  <button id="copy-support" title="Saves a report for troubleshooting to desklamp-support-report.txt in the DeskLamp folder, or copies it if that folder is not available: browser, timings, recent errors, problem documents and how the library is laid out. Words, names and search terms are replaced by placeholders, so it is safe to paste into a chat.">Save support report</button>
+</footer>
+<dialog id="edit" aria-labelledby="edit-h">
+  <form method="dialog">
+    <h2 id="edit-h">Edit details</h2>
+    <p id="edit-file"></p>
+    <label>Name <input id="edit-title"></label>
+    <label>Revision <input id="edit-rev"></label>
+    <label>Type <input id="edit-type"></label>
+    <label id="edit-typename-wrap">Plain name for all <b id="edit-typename-code"></b> documents <input id="edit-typename"></label>
+    <p class="hint">Leave a field empty to use what DeskLamp found in the document. Saved for every PC.</p>
+    <menu><button value="save" class="accent">Save</button> <button value="cancel">Cancel</button></menu>
+  </form>
+</dialog>
+<dialog id="folders" aria-labelledby="folders-h">
+  <form method="dialog">
+    <h2 id="folders-h">Documents folders</h2>
+    <p class="hint">Search covers every folder below. Folders can be on this PC or synced by OneDrive. For a shared online library, use "Add shortcut to OneDrive" on the library, then add that folder here. DeskLamp never connects to the internet, so it cannot read a web link.</p>
+    <p id="folders-viewer" class="hint" hidden>DeskLamp's folder is read-only for you, so the list of folders is managed by the person who shared it. For each name, choose your own copy of that folder (for example a OneDrive shortcut you added to the shared library) so pages can be shown and opened.</p>
+    <p id="folders-empty" class="hint">No folders yet.</p>
+    <ul id="folders-list"></ul>
+    <menu><button type="button" id="add-folder">Add folder</button> <button value="close" class="accent">Close</button></menu>
+  </form>
+</dialog>
+<dialog id="changes" aria-labelledby="changes-h">
+  <form method="dialog">
+    <h2 id="changes-h">What changed</h2>
+    <ul id="changes-list"></ul>
+    <menu><button type="button" id="changes-copy">Copy</button> <button value="close" class="accent">Close</button></menu>
+  </form>
+</dialog>
+<script type="x-lib" id="lib-pdf">/*PDFJS*/</script>
+<script type="x-lib" id="lib-pdf-worker">/*PDFJS_WORKER*/</script>
+<script type="x-lib" id="lib-index-worker">/*INDEX_WORKER*/</script>
+<script>/*SEARCH*/</script>
+<script>/*DEBUG*/</script>
+<script type="module">/*APP*/</script>
+</body>
+</html>
