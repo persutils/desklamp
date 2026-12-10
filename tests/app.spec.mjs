@@ -141,6 +141,22 @@ test('every test search finds the expected page first', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('reading shows a progress bar with a count, a percentage and an accessible value, then clears', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.bars = [];
+    new MutationObserver(() => {
+      const b = document.querySelector('#bar');
+      if (b && !b.hidden && b.getAttribute('aria-valuenow') !== null) window.bars.push({ now: b.getAttribute('aria-valuenow'), label: b.getAttribute('aria-label') });
+    }).observe(document, { subtree: true, attributes: true, childList: true, characterData: true });
+  });
+  await ready(page);
+  const bars = await page.evaluate(() => window.bars);
+  expect(bars.length).toBeGreaterThan(0);
+  expect(bars.every((b) => /^Reading documents: \d+ of \d+ \(\d+%\)/.test(b.label) && Number(b.now) >= 0 && Number(b.now) <= 100)).toBe(true);
+  await expect(page.locator('#boot')).toHaveCount(0);
+  await expect(page.locator('#wait')).toBeHidden();
+});
+
 test('running headers and footers are not indexed, but real content is', async ({ page }) => {
   await ready(page);
   for (const q of ['uncontrolled when printed', 'property of example corporation']) {
@@ -507,7 +523,7 @@ test('remembers the index after reopening, and re-reads only changed documents',
   writeFileSync(join(folder, 'New Document.pdf'), makePdf([['Brake caliper rebuild']], 'Brakes'));
   await page.keyboard.press('Escape');
   await page.locator('#recheck').setInputFiles(folder);
-  await expect.poll(() => page.evaluate(() => window.progress.includes('Reading documents: 2 of 2'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await expect(page.locator('#progress')).toBeEmpty();
   await expect(page.locator('#count')).toContainText(`${READABLE} documents, `);
   await search(page, '88-4400');
@@ -990,7 +1006,7 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   await expect(list).toContainText('Seal Guide.pdf');
   await expect(list).toContainText('Removed (1)');
   await expect(list).toContainText('Landing Gear.pdf');
-  expect(await page.evaluate(() => window.progress.includes('Reading documents: 2 of 2'))).toBe(true);
+  expect(await page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await page.keyboard.press('Escape');
   await search(page, 'orange lubricant');
   expect(await topHit(page)).toBe('Seal Guide.pdf p1');
@@ -1002,7 +1018,7 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   await page.locator('#rebuild').click();
   await expect(page.locator('#rebuild')).toHaveText('Read every document again?');
   await page.locator('#rebuild').click();
-  await expect.poll(() => page.evaluate(() => window.progress.some((t) => /^Reading documents: \d+ of (\d+)$/.test(t ?? '') && Number(t.split(' of ')[1]) === Object.keys(window.docs).length))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.progress.some((t) => /^Reading documents: \d+ of (\d+) \(/.test(t ?? '') && Number(t.split(' of ')[1].split(' ')[0]) === Object.keys(window.docs).length))).toBe(true);
   await expect(page.locator('#progress')).toBeEmpty();
   expect(errors).toEqual([]);
 });
@@ -1068,7 +1084,7 @@ test('a folder that contains an existing source merges it without reading its do
   await expect(page.locator('#folders-list > li')).toHaveCount(1);
   await expect(page.locator('#folders-list > li')).toContainText('Merged from 1 folder');
   await expect(page.locator('#sources-plan')).toBeHidden();
-  await expect.poll(() => page.evaluate(() => window.progress.includes('Reading documents: 2 of 2'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await expect(page.locator('#progress')).toBeEmpty();
   await page.keyboard.press('Escape');
   await expect(page.locator('#count')).toContainText(`${readable.length + 2} documents`);

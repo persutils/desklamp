@@ -105,16 +105,25 @@ const remember = (/** @type {Doc} */ m) => { documents.set(m.path, m); byId.set(
 // ---- Folder ----
 /** Whether a path inside a source is in a subfolder left out of it. @param {string} id @param {string} rel */
 const isLeftOut = (id, rel) => !!settings.exclude?.[id]?.some((p) => rel.startsWith(p));
-/** @param {FileSystemDirectoryHandle} dir @param {string} path @param {Entry[]} out @returns {Promise<Entry[]>} */
-async function listFolder(dir, path = '', out = []) {
+/** @param {FileSystemDirectoryHandle} dir @param {string} path @param {Entry[]} out @param {(found: number) => void} [tick] @returns {Promise<Entry[]>} */
+async function listFolder(dir, path = '', out = [], tick = undefined) {
   for await (const h of /** @type {any} */ (dir).values()) {
-    if (h.kind === 'directory') await listFolder(h, `${path}${h.name}/`, out);
+    if (h.kind === 'directory') await listFolder(h, `${path}${h.name}/`, out, tick);
     else if (/\.pdf$/i.test(h.name)) {
       const f = await h.getFile();
       out.push({ path: path + h.name, name: h.name, size: f.size, modified: f.lastModified, file: () => h.getFile() });
+      tick?.(out.length);
     }
   }
   return out;
+}
+
+/** Lists a folder while showing how many documents were found so far. @param {Folder} dir @param {string} what */
+async function listWithProgress(dir, what) {
+  setWait('list', `${what}…`, undefined, { quick: true });
+  try {
+    return await listFolder(dir, '', [], (n) => { if (n % 20 === 0) setWait('list', `${what}: ${n.toLocaleString()} documents found…`); });
+  } finally { endWait('list'); }
 }
 
 /** Files from the older folder picker, which asks on every visit. @param {FileList} list @param {string} id @returns {Entry[]} */
@@ -231,13 +240,12 @@ async function loadShared(always) {
   if (!always && f.lastModified <= ((await kvGet('syncedAt')) || 0)) return false;
   gen++;
   reading = null;
-  $('progress').textContent = 'Loading the index from OneDrive…';
+  setWait('index', `Loading the shared index from OneDrive (${fmtSize(f.size)})…`);
   /** @type {any[]|null} */ let list = null;
-  try { list = await call('importBlob', { blob: f }); } catch (err) { if (!viewer) throw err; }
+  try { list = await call('importBlob', { blob: f }); } catch (err) { if (!viewer) throw err; } finally { endWait('index'); }
   if (!list && viewer) {
     // A viewer can't rebuild the index, so say what to do instead.
     banner(`The shared index was made by a different version of DeskLamp and can't be read here. Ask the person who shared it to open DeskLamp once so it saves a new index, then choose the folder again.${documents.size ? ' Meanwhile this PC shows the last index it loaded.' : ''}`);
-    $('progress').textContent = '';
     return false;
   }
   banner('');
@@ -258,8 +266,9 @@ async function loadShared(always) {
 /** Saves the index to the OneDrive folder. */
 async function pushIndex() {
   if (viewer || !(await granted(dataDir, 'readwrite'))) return;
-  const blob = await call('exportBlob');
+  setWait('share', 'Saving the index to OneDrive…', undefined, { quick: true });
   try {
+    const blob = await call('exportBlob');
     const h = await /** @type {Folder} */ (dataDir).getFileHandle(DATA_FILE, { create: true });
     const w = await h.createWritable();
     await w.write(blob);
@@ -269,7 +278,7 @@ async function pushIndex() {
     // A folder that refuses to be saved to is read-only for this person.
     if (/** @type {any} */ (err)?.name !== 'NotAllowedError' && /** @type {any} */ (err)?.name !== 'NoModificationAllowedError') throw err;
     setViewer(true);
-  }
+  } finally { endWait('share'); }
 }
 
 // ---- Folder access ----
@@ -327,9 +336,8 @@ async function connect(only) {
     const d = folders.get(id);
     if (!d || !(await granted(d, 'read'))) continue;
     any = true;
-    $('progress').textContent = 'Checking for new or changed documents…';
     const t0 = performance.now();
-    const all = await listFolder(d);
+    const all = await listWithProgress(d, 'Checking for new or changed documents');
     timed(`list ${all.length} files`, performance.now() - t0);
     listings.set(id, subfolderCounts(all));
     const f = await sync(all.filter((e) => !isLeftOut(id, e.path)).map((e) => ({ ...e, path: inSource(id, e.path) })), [id]);
@@ -422,7 +430,7 @@ async function offerMerge(h) {
   sourcesNote(`Checking "${h.name}"…`);
   $('setup').hidden = true;
   const t0 = performance.now();
-  const entries = await listFolder(h);
+  const entries = await listWithProgress(h, `Checking "${h.name}"`);
   timed(`list ${entries.length} files`, performance.now() - t0);
   const fresh = entries.filter((e) => {
     const c = children.find(([, prefix]) => e.path.startsWith(prefix));
@@ -457,7 +465,8 @@ async function mergeFolders() {
     const c = children.find(([k]) => sourceOf(m.path) === k);
     return c ? [{ document: m, path: inSource(id, c[1] + rest(c[0], m.path)) }] : [];
   });
-  const moved = await call('moveDocuments', { moves });
+  setWait('update', 'Merging folders into the index…', undefined, { quick: true });
+  const moved = await call('moveDocuments', { moves }).finally(() => endWait('update'));
   moves.forEach((mv, i) => { documents.delete(mv.document.path); remember(moved[i]); });
   for (const [k] of children) {
     for (const path of files.keys()) if (sourceOf(path) === k) files.delete(path);
@@ -473,7 +482,7 @@ async function mergeFolders() {
   const first = Math.min(...children.map(([k]) => sourceIds().indexOf(k)));
   const next = sourceIds().filter((k) => !children.some(([c]) => c === k));
   next.splice(Math.min(first, next.length), 0, id);
-  await call('save');
+  await saveIndex();
   await setSources(next, exclude, merged);
   approved.add(id);
   refreshSoon(true);
@@ -485,16 +494,18 @@ async function removeSource(id) {
   trail('documents folder removed');
   gen++; // stop reading
   reading = null;
-  for (const m of [...documents.values()]) {
-    if (sourceOf(m.path) !== id) continue;
+  const gone = [...documents.values()].filter((m) => sourceOf(m.path) === id);
+  for (const [i, m] of gone.entries()) {
+    setWait('update', `Removing documents from the index: ${i + 1} of ${gone.length}`, i / gone.length, { quick: true });
     await call('remove', { document: m });
     documents.delete(m.path);
     byId.delete(m.id);
   }
+  endWait('update');
   for (const path of files.keys()) if (sourceOf(path) === id) files.delete(path);
   folders.delete(id);
   await keepFolders();
-  await call('save');
+  await saveIndex();
   const exclude = { ...settings.exclude }, merged = { ...settings.merged };
   delete exclude[id]; delete merged[id];
   listings.delete(id);
@@ -537,16 +548,17 @@ async function sync(entries, ids = sourceIds()) {
   schedulePreview();
   let changed = false;
   trail(`checking ${entries.length} files in ${ids.length} documents folder(s)`);
-  for (const m of [...documents.values()]) {
-    if (ids.includes(sourceOf(m.path)) && !files.has(m.path)) {
-      await call('remove', { document: m });
-      batch.push({ path: m.path, status: 'removed', pages: m.pages });
-      documents.delete(m.path);
-      byId.delete(m.id);
-      changed = true;
-      found.removed++;
-    }
+  const gone = [...documents.values()].filter((m) => ids.includes(sourceOf(m.path)) && !files.has(m.path));
+  for (const [i, m] of gone.entries()) {
+    setWait('update', `Removing deleted documents from the index: ${i + 1} of ${gone.length}`, i / gone.length, { quick: true });
+    await call('remove', { document: m });
+    batch.push({ path: m.path, status: 'removed', pages: m.pages });
+    documents.delete(m.path);
+    byId.delete(m.id);
+    changed = true;
+    found.removed++;
   }
+  endWait('update');
   const todo = entries.filter((e) => {
     const m = documents.get(e.path);
     return !m || m.size !== e.size || m.modified !== e.modified;
@@ -558,7 +570,7 @@ async function sync(entries, ids = sourceIds()) {
   if (todo.length > BIG_COUNT || bytes > BIG_BYTES) {
     if (!approved.delete(key)) {
       plan = { kind: 'read', ids, entries, count: todo.length, bytes };
-      $('progress').textContent = `${todo.length.toLocaleString()} documents are waiting for your go-ahead (Settings).`;
+      setWait('plan', `${todo.length.toLocaleString()} documents are waiting for your go-ahead (Settings).`, null, { bar: false });
       showFolders();
       return found;
     }
@@ -656,9 +668,15 @@ function checkNote() {
 }
 
 // ---- Reading PDFs ----
+/** Saves the index on this PC, with a notice if it takes a moment. */
+const saveIndex = async () => {
+  setWait('store', 'Saving the index on this PC…', undefined, { quick: true });
+  try { return await call('save'); } finally { endWait('store'); }
+};
+
 /** @param {Entry[]} todo @param {number} g */
 async function readAll(todo, g) {
-  if (!todo.length) { await call('save'); showStatus(); return; }
+  if (!todo.length) { await saveIndex(); showStatus(); return; }
   const st = reading = { done: 0, total: todo.length, bytes: 0, totalBytes: todo.reduce((s, e) => s + e.size, 0), start: performance.now() };
   const readers = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
   let next = 0;
@@ -673,7 +691,7 @@ async function readAll(todo, g) {
       st.bytes += e.size;
       showStatus();
       refreshSoon();
-      if (performance.now() - saved > 120000) { saved = performance.now(); await call('save'); }
+      if (performance.now() - saved > 120000) { saved = performance.now(); await saveIndex(); }
       if (performance.now() - pushed > 600000) { pushed = performance.now(); await pushIndex(); }
     }
     w.destroy();
@@ -682,7 +700,7 @@ async function readAll(todo, g) {
   timed(`read ${todo.length} documents`, performance.now() - st.start);
   trail(`finished reading ${todo.length} documents`);
   reading = null;
-  await call('save');
+  await saveIndex();
   showStatus();
   refreshSoon(true);
 }
@@ -1913,6 +1931,7 @@ async function preview() {
     canvas.hidden = markCanvas.hidden = true;
     return;
   }
+  const slow = window.setTimeout(() => { if (my === pvSeq) $('pv-wait').hidden = false; }, 300);
   try {
     if (pv?.path !== m.path) {
       pv?.task.destroy();
@@ -1949,6 +1968,9 @@ async function preview() {
     await highlight(page, vp, dpr, h);
   } catch (err) {
     if (/** @type {any} */ (err)?.name !== 'RenderingCancelledException' && my === pvSeq) showNote(`${display(m)}: the page could not be shown.`);
+  } finally {
+    clearTimeout(slow);
+    if (my === pvSeq) $('pv-wait').hidden = true;
   }
 }
 
@@ -2131,9 +2153,9 @@ function showPlan() {
     item(`${fmtSize(p.bytes)} will be read. Nothing is read until you continue.`);
     item('Online-only OneDrive files are downloaded to this PC when they are read, which can take a while and use disk space.');
     go.textContent = 'Read documents';
-    go.onclick = () => { const { ids, entries } = p; plan = null; approved.add(ids.join('\n')); showPlan(); $('progress').textContent = ''; sync(entries, ids); };
+    go.onclick = () => { const { ids, entries } = p; plan = null; approved.add(ids.join('\n')); showPlan(); endWait('plan'); sync(entries, ids); };
     no.textContent = 'Not now';
-    no.onclick = () => { plan = null; $('progress').textContent = ''; showPlan(); };
+    no.onclick = () => { plan = null; endWait('plan'); showPlan(); };
   }
   const row = document.createElement('div');
   row.className = 'row';
@@ -2144,6 +2166,92 @@ function showPlan() {
   box.replaceChildren(h, list, row);
   box.setAttribute('aria-labelledby', 'plan-h');
   if (fresh) { showSettings(true); h.focus(); }
+}
+
+// ---- Waiting ----
+// Anything that takes a while registers a wait: a line of text and a progress bar in the footer, and a larger copy in
+// Settings. A value from 0 to 1 gives a bar that fills, no value a bar that slides, and `bar: false` text only. A `quick`
+// wait is only shown once it has lasted a moment, so short jobs don't flash. The latest wait is the one in the footer.
+/** @typedef {{text: string, value?: number|null, bar: boolean, quick: boolean, since: number, said: number}} Wait */
+/** @type {Map<string, Wait>} */
+const waits = new Map();
+let waitTimer = 0;
+/** @param {string} key @param {string} text @param {number|null} [value] @param {{bar?: boolean, quick?: boolean}} [opts] */
+function setWait(key, text, value, { bar = true, quick = false } = {}) {
+  const w = waits.get(key);
+  waits.set(key, { text, value, bar, quick, since: w?.since ?? performance.now(), said: w?.said ?? -1 });
+  showWaits();
+}
+/** @param {string} key */
+function endWait(key) {
+  const w = waits.get(key);
+  if (!w || !waits.delete(key)) return;
+  if (waitShown(w) && w.bar) $('wait-live').textContent = 'Finished.';
+  showWaits();
+}
+const waitShown = (/** @type {{quick: boolean, since: number}} */ w) => !w.quick || performance.now() - w.since >= 400;
+/** "about 4 min left" @param {number} ms */
+function timeLeft(ms) {
+  const min = Math.ceil(ms / 60000);
+  if (ms < 60000) return 'less than a minute left';
+  return min < 60 ? `about ${min} min left` : `about ${Math.floor(min / 60)} h ${min % 60} min left`;
+}
+/** Fills a progress bar element. @param {HTMLElement} el @param {{text: string, value?: number|null, bar: boolean}|undefined} w */
+function paintBar(el, w) {
+  el.hidden = !w?.bar;
+  if (!w?.bar) return;
+  const known = typeof w.value === 'number';
+  el.classList.toggle('indeterminate', !known);
+  el.setAttribute('aria-label', w.text);
+  if (known) {
+    const pct = Math.round(Math.min(1, Math.max(0, /** @type {number} */ (w.value))) * 100);
+    el.setAttribute('aria-valuenow', String(pct));
+    /** @type {HTMLElement} */ (el.firstElementChild).style.width = `${pct}%`;
+  } else {
+    el.removeAttribute('aria-valuenow');
+    /** @type {HTMLElement} */ (el.firstElementChild).style.width = '';
+  }
+}
+/** A progress bar element. */
+function barEl() {
+  const el = document.createElement('div');
+  el.className = 'bar';
+  el.setAttribute('role', 'progressbar');
+  el.setAttribute('aria-valuemin', '0');
+  el.setAttribute('aria-valuemax', '100');
+  el.append(document.createElement('i'));
+  return el;
+}
+/** Shows the waits that have lasted long enough. @returns {Wait[]} */
+function shownWaits() {
+  const all = [...waits.values()];
+  if (all.some((w) => !waitShown(w)) && !waitTimer) waitTimer = window.setTimeout(() => { waitTimer = 0; showWaits(); }, 420);
+  return all.filter(waitShown);
+}
+function showWaits() {
+  const list = shownWaits(), w = list.at(-1);
+  $('wait').hidden = !w;
+  $('progress').textContent = w?.text ?? '';
+  paintBar($('bar'), w);
+  // Screen readers hear a wait when it starts and at each tenth, not every update.
+  for (const x of list) {
+    const step = typeof x.value === 'number' ? Math.floor(x.value * 10) : 0;
+    if (x.said !== step) { x.said = step; if (x === w) $('wait-live').textContent = x.text; }
+  }
+  scheduleSettings();
+}
+/** The waits in Settings, each with its own bar. */
+function renderWaits() {
+  $('settings-waits').replaceChildren(...shownWaits().map((w) => {
+    const row = document.createElement('div');
+    row.className = 'wait big';
+    const t = document.createElement('span');
+    t.textContent = w.text;
+    const bar = barEl();
+    paintBar(bar, w);
+    row.append(t, bar);
+    return row;
+  }));
 }
 
 // ---- Status line ----
@@ -2158,9 +2266,9 @@ function showStatus() {
   const r = reading;
   if (r) {
     const el = performance.now() - r.start, frac = r.bytes / (r.totalBytes || 1);
-    const left = frac > 0.03 ? Math.ceil((el / frac - el) / 60000) : 0;
-    $('progress').textContent = `Reading documents: ${r.done} of ${r.total}${left ? `, about ${left} min left` : ''}`;
-  } else $('progress').textContent = '';
+    const left = frac > 0.03 ? ` · ${timeLeft(el / frac - el)}` : '';
+    setWait('read', `Reading documents: ${r.done.toLocaleString()} of ${r.total.toLocaleString()} (${Math.floor(frac * 100)}%)${left}`, frac);
+  } else endWait('read');
   scheduleSettings();
 }
 
@@ -2276,7 +2384,8 @@ async function renderSettings() {
     ['With problems', probs.length.toLocaleString()],
   ]);
   const r = reading;
-  $('reading-note').textContent = r ? `Reading documents: ${r.done} of ${r.total}. You can keep searching meanwhile.` : `The index is up to date with the folders that are allowed on this PC. ${checkNote()}`.trim();
+  renderWaits();
+  $('reading-note').textContent = r ? 'You can keep searching while documents are read.' : `The index is up to date with the folders that are allowed on this PC. ${checkNote()}`.trim();
   showChanges();
   $('problems-count').textContent = probs.length.toLocaleString();
   $('problems-none').hidden = probs.length > 0;
@@ -2409,7 +2518,8 @@ $('rebuild').onclick = async () => {
   b.textContent = 'Rebuild from scratch';
   trail('rebuild');
   const entries = [...files.values()];
-  await resetAll();
+  setWait('reset', 'Clearing the index…');
+  try { await resetAll(); } finally { endWait('reset'); }
   if (await connect()) return;
   if (entries.length) sync(entries, [...new Set(entries.map((e) => sourceOf(e.path)))]);
   else { $('setup').hidden = false; showSettings(false); }
@@ -2437,6 +2547,7 @@ $('data-done').hidden = !dataDir;
 applyViewer();
 await showAccess();
 showStatus();
+$('boot').remove();
 $('q').focus();
 timed('startup until ready', performance.now());
 trail('page ready');
