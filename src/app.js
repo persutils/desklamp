@@ -37,8 +37,8 @@ const pageOf = (/** @type {number} */ id) => id % PAGE_ID;
 const documentOf = (/** @type {number} */ id) => Math.floor(id / PAGE_ID);
 let indexFormat = 0; // version of the saved index layout
 /**
- * Your corrections (by file path) and plain names for document types, shared with other PCs.
- * sources: names of the documents folders, shared so every PC lists the same ones (see Folders below).
+ * Your corrections (by file path) and plain names for document types.
+ * sources: names of the documents folders (see Folders below).
  * exclude: subfolders left out of a source, as paths ending in "/" inside it. merged: folders that were folded into a source, same form.
  * @type {{fixes: Record<string, {title?: string, rev?: string, type?: string}>, typeNames: Record<string, string>, sources?: string[], exclude?: Record<string, string[]>, merged?: Record<string, string[]>}}
  */
@@ -94,7 +94,7 @@ const PAGES_SHOWN = 2;
 const copyKey = (m) => m.name.replace(/\.pdf$/i, '').toLowerCase();
 let typeFilter = '*';
 
-// A source is one documents folder. Its name is shared between PCs; the folder itself is chosen on each PC.
+// A source is one documents folder. Its name is saved with the index; the folder itself is chosen on this PC.
 // A document's path is "name:folder/file.pdf" (names can't hold ":" and file names can't on Windows), or
 // just "folder/file.pdf" for the first source, so indexes made before there were sources keep working.
 const sourceIds = () => settings.sources || [''];
@@ -157,75 +157,16 @@ async function fileOf(m, ask = true) {
 
 /** Asks for the documents folder of a source on this PC. @param {string} id */
 async function chooseFolder(id) {
-  try { await useFolder(await /** @type {any} */ (window).showDirectoryPicker({ id: 'documents', mode: 'read', startIn: folders.get(id) || dataDir || 'documents' }), id); } catch { /* cancelled */ }
+  try { await useFolder(await /** @type {any} */ (window).showDirectoryPicker({ id: 'documents', mode: 'read', startIn: folders.get(id) || 'documents' }), id); } catch { /* cancelled */ }
 }
 
-// ---- Index folder (shared through OneDrive) ----
-// The index is kept in Edge on each PC for speed, and copied to a file in a OneDrive folder
-// so another PC can load it in seconds instead of reading every document again.
-const DATA_FILE = 'desklamp-index.gz';
-/** @type {Folder|null} */ let dataDir = null;
+// ---- Saved data ----
 const banner = (/** @type {string} */ text) => { $('banner').textContent = text; $('banner').hidden = !text; };
 
 const kvGet = (/** @type {string} */ k) => tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get(k));
 const kvPut = (/** @type {string} */ k, /** @type {any} */ v) => tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').put(v, k)).catch(() => {});
 /** @param {Folder|null} d @param {'read'|'readwrite'} mode */
 const granted = async (d, mode) => !!d && (await d.queryPermission({ mode })) === 'granted';
-
-/** Loads the shared index if another PC saved a newer one, then checks the documents folder. */
-let pulling = Promise.resolve(false);
-/** @param {boolean} [always] load even if this PC already has that version */
-async function pullIndex(always = false) {
-  pulling = loadShared(always); // set before any wait, so a documents check started meanwhile waits for it
-  if (!(await pulling)) return;
-  if (!(await connect()) && files.size) sync([...files.values()], [...new Set([...files.keys()].map(sourceOf))]);
-}
-
-/** @param {boolean} always @returns {Promise<boolean>} whether a newer index was loaded */
-async function loadShared(always) {
-  if (!(await granted(dataDir, 'readwrite'))) return false;
-  /** @type {File} */ let f;
-  try {
-    const h = await /** @type {Folder} */ (dataDir).getFileHandle(DATA_FILE);
-    f = await h.getFile();
-  } catch { await pushIndex(); return false; }
-  if (!always && f.lastModified <= ((await kvGet('syncedAt')) || 0)) return false;
-  gen++;
-  reading = null;
-  setWait('index', `Loading the saved index (${fmtSize(f.size)})…`);
-  const list = await call('importBlob', { blob: f }).finally(() => endWait('index'));
-  banner('');
-  if (list) {
-    settings = (await call('init')).settings;
-    documents.clear();
-    byId.clear();
-    nextId = 1;
-    list.forEach(remember);
-    if (documents.size) $('setup').hidden = true; // searchable now; folders on this PC can be chosen in Settings
-    for (const path of files.keys()) if (!sourceIds().includes(sourceOf(path))) files.delete(path); // a folder removed on another PC
-    await kvPut('syncedAt', f.lastModified);
-  }
-  showStatus();
-  refreshSoon(true);
-  return true;
-}
-
-/** Saves the index to the OneDrive folder. */
-async function pushIndex() {
-  if (!(await granted(dataDir, 'readwrite'))) return;
-  setWait('share', 'Saving the index to OneDrive…', undefined, { quick: true });
-  try {
-    const blob = await call('exportBlob');
-    const h = await /** @type {Folder} */ (dataDir).getFileHandle(DATA_FILE, { create: true });
-    const w = await h.createWritable();
-    await w.write(blob);
-    await w.close();
-    await kvPut('syncedAt', (await h.getFile()).lastModified);
-  } catch (err) {
-    // A folder that refuses to be saved to simply keeps its last index.
-    if (/** @type {any} */ (err)?.name !== 'NotAllowedError' && /** @type {any} */ (err)?.name !== 'NoModificationAllowedError') throw err;
-  } finally { endWait('share'); }
-}
 
 // ---- Folder access ----
 /**
@@ -235,33 +176,23 @@ async function pushIndex() {
 /** @type {Set<Folder>} */ const declined = new Set();
 async function askNext() {
   // Ask for every folder still waiting together, so one click covers all of them.
-  /** @type {[Folder, 'read'|'readwrite', string|null][]} */
+  /** @type {[Folder, 'read', string][]} */
   const all = [...folders].filter(([id]) => sourceIds().includes(id)).map(([id, d]) => [d, 'read', id]);
-  if (dataDir) all.unshift([dataDir, 'readwrite', null]);
   const waiting = [];
   for (const [d, mode, id] of all) {
     if (!declined.has(d) && !(await granted(d, mode))) waiting.push(d.requestPermission({ mode }).then((r) => /** @type {const} */ ([d, r, id])));
   }
   for (const [d, r, id] of await Promise.all(waiting)) {
-    trail(`${id === null ? 'DeskLamp' : 'documents'} folder access ${r}`);
+    trail(`documents folder access ${r}`);
     if (r !== 'granted') declined.add(d);
-    else if (id === null) await pullIndex();
     else connect(id);
   }
   await showAccess();
 }
 
-/** A folder inside `dir` whose name matches, if there is one. @param {Folder} dir @param {RegExp} re @returns {Promise<Folder|null>} */
-async function findSub(dir, re) {
-  try {
-    for await (const [name, h] of /** @type {any} */ (dir).entries()) if (h.kind === 'directory' && re.test(name)) return h;
-  } catch { /* no access yet */ }
-  return null;
-}
-
 /** Shows the Allow button while a folder still needs permission. */
 async function showAccess() {
-  let waiting = !!dataDir && !(await granted(dataDir, 'readwrite'));
+  let waiting = false;
   for (const id of sourceIds()) { const d = folders.get(id); if (d && !(await granted(d, 'read'))) waiting = true; }
   $('reconnect').hidden = !waiting;
   $('settings-flag').hidden = !waiting;
@@ -299,16 +230,15 @@ async function connect(only) {
 /** Remembers the folder handles for next time; skipped quietly where they can't be stored. */
 const keepFolders = () => { scheduleSettings(); return kvPut('folders', Object.fromEntries(folders)); };
 
-/** Saves the list of folders and shares it with the other PCs. @param {string[]} ids @param {Record<string, string[]>} [exclude] @param {Record<string, string[]>} [merged] */
+/** Saves the list of folders. @param {string[]} ids @param {Record<string, string[]>} [exclude] @param {Record<string, string[]>} [merged] */
 async function setSources(ids, exclude = settings.exclude, merged = settings.merged) {
   settings = await call('setSources', { sources: ids, exclude, merged });
-  await pushIndex();
   showFolders(true);
 }
 
 /**
  * Uses a picked folder as a source: a new one, or the folder for a source that has a name but no
- * folder on this PC yet (for example one added on another PC). @param {Folder} h @param {string} [id]
+ * folder on this PC yet. @param {Folder} h @param {string} [id]
  */
 async function useFolder(h, id) {
   if (id === undefined) {
@@ -330,7 +260,6 @@ async function useFolder(h, id) {
   $('setup').hidden = true;
   if ((!sourceIds().includes(id) || !settings.sources)) await setSources([...new Set([...sourceIds(), id])]);
   else showFolders(true);
-  if (!dataDir) { const d = await findSub(h, /desk\s*lamp/i); if (d) await useDataFolder(d); }
   await connect(id);
 }
 
@@ -459,19 +388,6 @@ async function removeSource(id) {
   refreshSoon(true);
 }
 
-/** @param {Folder} h */
-async function useDataFolder(h) {
-  trail('DeskLamp folder chosen');
-  // Picked the folder that holds the DeskLamp folder: step into it.
-  if (!h.name.match(/desk\s*lamp/i)) { const d = await findSub(h, /desk\s*lamp/i); if (d) h = d; }
-  dataDir = h;
-  scheduleSettings();
-  const loading = pullIndex(true);
-  await kvPut('dataDir', h);
-  await loading;
-  if (!folders.size) { const m = await findSub(h, /documents/i); if (m) await useFolder(m); }
-}
-
 /**
  * Brings the index up to date with the given folders: read only new or changed documents (by size and
  * modified time), drop deleted ones. Documents from other folders are left alone.
@@ -482,7 +398,6 @@ async function sync(entries, ids = sourceIds()) {
   const found = { added: 0, changed: 0, removed: 0, items: /** @type {Change[]} */ ([]) };
   batch = found.items;
   if (plan?.kind === 'read') plan = null;
-  await pulling; // a shared index being loaded may already cover these documents
   const g = gen;
   for (const path of files.keys()) if (ids.includes(sourceOf(path))) files.delete(path);
   for (const e of entries) files.set(e.path, e);
@@ -518,7 +433,6 @@ async function sync(entries, ids = sourceIds()) {
   }
   for (const e of todo) found[documents.has(e.path) ? 'changed' : 'added']++;
   await readAll(todo, g);
-  if (g === gen && (changed || todo.length)) await pushIndex();
   return found;
 }
 
@@ -621,7 +535,7 @@ async function readAll(todo, g) {
   const st = reading = { done: 0, total: todo.length, bytes: 0, totalBytes: todo.reduce((s, e) => s + e.size, 0), start: performance.now() };
   const readers = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
   let next = 0;
-  let saved = performance.now(), pushed = performance.now();
+  let saved = performance.now();
   showStatus();
   await Promise.all(Array.from({ length: readers }, async () => {
     const w = newPdfWorker();
@@ -633,7 +547,6 @@ async function readAll(todo, g) {
       showStatus();
       refreshSoon();
       if (performance.now() - saved > 120000) { saved = performance.now(); await saveIndex(); }
-      if (performance.now() - pushed > 600000) { pushed = performance.now(); await pushIndex(); }
     }
     w.destroy();
   }));
@@ -1158,6 +1071,8 @@ function showFilterPop(fields = false) {
       const q = $('q'); q.value = `${q.value}${q.value && !/\s$/.test(q.value) ? ' ' : ''}${k}:`; q.focus(); showFilterPop();
     });
   }
+  closeScope(false);
+  $('recent-pop').hidden = true;
   pop.hidden = false;
   placePop(pop, $('addfilter'));
   $('addfilter').setAttribute('aria-expanded', 'true');
@@ -1176,6 +1091,8 @@ $('q').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
   if (e.key === 'ArrowDown' && !$('filter-pop').hidden) { e.preventDefault(); e.stopImmediatePropagation(); $('filter-pop').querySelector('button')?.focus(); }
   else if (e.key === 'Escape' && !$('filter-pop').hidden) { e.preventDefault(); e.stopImmediatePropagation(); closeFilterPop(false); }
 }, true);
+
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('filter-pop').hidden && e.target === $('addfilter')) { e.preventDefault(); e.stopPropagation(); closeFilterPop(); } }, true);
 
 // ---- Search and results ----
 let busy = false, again = false, lastRefresh = 0;
@@ -1542,7 +1459,6 @@ function rename(h) {
     const type = { code: fix.type || autoType(m), name: $('edit-typename').value.trim() };
     settings = await call('fix', { document: m, fix, typeName: type });
     render(h.id);
-    pushIndex();
   };
   d.showModal();
 }
@@ -1602,6 +1518,8 @@ function fillRecentSearches() {
     row.append(b, x);
     pop.append(row);
   }
+  closeScope(false);
+  closeFilterPop(false);
   pop.hidden = false;
 }
 /** @param {string} term */
@@ -1813,10 +1731,11 @@ function fillScope(keepFocus = false) {
   if (!pop.hidden) placePop(pop, $('scope'));
   if (at >= 0) (pop.querySelectorAll('button')[at] || pop.querySelector('button[aria-current="true"]'))?.focus();
 }
-function openScope() { fillScope(); $('scope-pop').hidden = false; placePop($('scope-pop'), $('scope')); $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
-function closeScope() { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); $('scope').focus(); }
+function openScope() { closeFilterPop(false); $('recent-pop').hidden = true; fillScope(); $('scope-pop').hidden = false; placePop($('scope-pop'), $('scope')); $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
+/** @param {boolean} [focus] */
+function closeScope(focus = true) { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); if (focus) $('scope').focus(); }
 $('scope').onclick = () => ($('scope-pop').hidden ? openScope() : closeScope());
-addEventListener('mousedown', (e) => { if (!$('scope-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#scope-pop, #scope')) { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); } });
+addEventListener('mousedown', (e) => { if (!$('scope-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#scope-pop, #scope')) closeScope(false); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('scope-pop').hidden) { e.preventDefault(); closeScope(); } }, true);
 
 /** The location of the selected document, shown above its name. @param {Doc} m */
@@ -2047,7 +1966,7 @@ async function showFolders(force = false) {
     rm.type = 'button';
     rm.textContent = 'Remove';
     rm.setAttribute('aria-label', `Remove ${sourceLabel(id)}`);
-    // Removing drops the folder's documents from the index for every PC, so it takes a second press.
+    // Removing drops the folder's documents from the index, so it takes a second press.
     rm.onclick = () => {
       if (rm.dataset.sure) { removeSource(id); return; }
       rm.dataset.sure = '1';
@@ -2259,18 +2178,30 @@ function showWaits() {
   }
   scheduleSettings();
 }
+/** The rows in Settings, by wait key. A row is kept and updated, not rebuilt, so its bar fills on instead of restarting. @type {Map<string, {row: HTMLElement, text: HTMLElement, bar: HTMLElement}>} */
+const waitRows = new Map();
 /** The waits in Settings, each with its own bar. */
 function renderWaits() {
-  $('settings-waits').replaceChildren(...shownWaits().map((w) => {
-    const row = document.createElement('div');
-    row.className = 'wait big';
-    const t = document.createElement('span');
-    t.textContent = w.text;
-    const bar = barEl();
-    paintBar(bar, w);
-    row.append(t, bar);
-    return row;
-  }));
+  const shown = new Set(shownWaits());
+  const rows = [];
+  for (const [key, w] of waits) {
+    if (!shown.has(w)) continue;
+    let r = waitRows.get(key);
+    if (!r) {
+      const row = document.createElement('div');
+      row.className = 'wait big';
+      const text = document.createElement('span');
+      const bar = barEl();
+      row.append(text, bar);
+      waitRows.set(key, (r = { row, text, bar }));
+    }
+    r.text.textContent = w.text;
+    paintBar(r.bar, w);
+    rows.push(r.row);
+  }
+  for (const key of [...waitRows.keys()]) if (!waits.has(key) || !shown.has(/** @type {Wait} */ (waits.get(key)))) waitRows.delete(key);
+  const box = $('settings-waits');
+  if (rows.length !== box.children.length || rows.some((r, i) => box.children[i] !== r)) box.replaceChildren(...rows);
 }
 
 // ---- Status line ----
@@ -2326,11 +2257,9 @@ async function stateLines() {
   const all = [...documents.values()];
   const probs = problemDocuments();
   const unreadable = all.filter((m) => m.error).length;
-  const dataPerm = await perm(dataDir, 'readwrite');
   const states = [];
   for (const id of sourceIds()) states.push(folders.has(id) ? await perm(folders.get(id) || null, 'read') : 'not chosen on this PC');
-  const folderState = `${states.length} documents folder(s): ${states.join(', ')}; ` +
-    `DeskLamp folder ${dataDir ? 'chosen' : 'not chosen'}, permission ${dataPerm}`;
+  const folderState = `${states.length} documents folder(s): ${states.join(', ')}`;
   return [
     `${all.length} documents, ${all.reduce((s, m) => s + m.pages, 0)} pages (${files.size} files seen in folder); ${probs.length} with problems, ${unreadable} unreadable; ` +
       `${consoleLog.length} errors or warnings; ${reading ? `reading now ${reading.done} of ${reading.total}` : 'not reading'}`,
@@ -2429,9 +2358,6 @@ async function renderSettings() {
     ['Version', $('version').textContent],
     ['Index format', String(indexFormat)],
   ]);
-  const dataOk = dataDir ? await granted(dataDir, 'readwrite') : false;
-  $('data-state').textContent = dataDir ? `${dataDir.name} · ${dataOk ? 'Connected' : 'Allow access to use it'}` : 'Not chosen yet.';
-  $('data').textContent = dataDir ? 'Change DeskLamp folder' : 'Choose DeskLamp folder';
   if (document.activeElement !== $('groups-text')) $('groups-text').value = groupDefs.map((g) => `${g.name}: ${g.words.join(', ')}`).join('\n');
   await showFolders();
 }
@@ -2518,10 +2444,7 @@ $('q').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
   }
 });
 $('pick').onclick = $('add-folder').onclick = async () => {
-  try { await useFolder(await /** @type {any} */ (window).showDirectoryPicker({ id: 'documents', mode: 'read', startIn: dataDir || 'documents' })); } catch { /* cancelled */ }
-};
-$('data').onclick = async () => {
-  try { await useDataFolder(await /** @type {any} */ (window).showDirectoryPicker({ id: 'desklamp', mode: 'readwrite', startIn: dataDir || [...folders.values()][0] || 'documents' })); } catch { /* cancelled */ }
+  try { await useFolder(await /** @type {any} */ (window).showDirectoryPicker({ id: 'documents', mode: 'read', startIn: 'documents' })); } catch { /* cancelled */ }
 };
 $('reconnect').onclick = askNext;
 // Reindex reads only new or changed documents and drops deleted ones; Rebuild forgets everything first.
@@ -2562,9 +2485,8 @@ groupDefs = init.groups || [];
 settings = init.settings; // init clears saved data first if an older, incompatible release made it
 for (const m of await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').getAll())) remember(m);
 folders = new Map(Object.entries((await kvGet('folders')) || ((await kvGet('folder')) ? { '': await kvGet('folder') } : {})));
-dataDir = (await kvGet('dataDir')) || null;
 if (!('showDirectoryPicker' in window)) {
-  for (const id of ['pick', 'add-folder', 'data']) $(id).hidden = true;
+  for (const id of ['pick', 'add-folder']) $(id).hidden = true;
   $('pick-unsupported').hidden = false;
 }
 if (!folders.size && !documents.size && !files.size) $('setup').hidden = false;
@@ -2576,7 +2498,6 @@ $('q').focus();
 timed('startup until ready', performance.now());
 trail('page ready');
 if ($('q').value.trim()) runSearch(); // typed before the page was ready
-await pullIndex();
 connect();
 
 // Ask the browser to keep the saved index when disk space runs low. Not every browser or mode answers yes; searching works either way.

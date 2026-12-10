@@ -38,44 +38,6 @@ test.beforeAll(() => {
 });
 test.afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/**
- * Stands in for DeskLamp's OneDrive folder: files live in memory, and saved files are copied to
- * window.saved (base64) so a test can hand them to a second "PC".
- * @param {Record<string, string>} seed base64 files already in the folder
- */
-function fakeDataFolder(seed) {
-  const files = new Map(Object.entries(seed).map(([k, b]) => [k, { blob: new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))]), t: 1 }]));
-  window.saved = {};
-  const dir = {
-    kind: 'directory', name: 'DeskLamp',
-    queryPermission: async () => 'granted', requestPermission: async () => 'granted', isSameEntry: async (o) => o === dir,
-    getFileHandle: async (name, o = {}) => {
-      if (!files.has(name) && !o.create) throw new DOMException('missing', 'NotFoundError');
-      return {
-        kind: 'file', name,
-        getFile: async () => new File([files.get(name)?.blob ?? ''], name, { lastModified: files.get(name)?.t ?? 0 }),
-        createWritable: async () => {
-          // window.readOnlyData stands in for a folder shared with you without edit rights.
-          if (window.readOnlyData) throw new DOMException('read only', 'NotAllowedError');
-          const parts = [];
-          return {
-            abort: async () => {},
-            write: async (d) => { parts.push(d); },
-            close: async () => {
-              const blob = new Blob(parts);
-              files.set(name, { blob, t: Date.now() });
-              const r = new FileReader();
-              r.onload = () => { window.saved[name] = String(r.result).split(',')[1]; };
-              r.readAsDataURL(blob);
-            },
-          };
-        },
-      };
-    },
-  };
-  window.showDirectoryPicker = async () => dir;
-}
-
 /** Reads a folder from disk as nested base64 files, for the stand-in folder picker. @param {string} folder @returns {any} */
 function readTree(folder) {
   const out = { name: basename(folder), files: {}, dirs: {} };
@@ -117,19 +79,16 @@ function fakeDiskFolder(tree) {
   let current = tree;
   window.setTree = (t) => { current = t; };
   const root = make(() => current);
-  const data = window.showDirectoryPicker;
-  window.showDirectoryPicker = async (o) => (o?.id === 'desklamp' ? data(o) : root);
+  window.showDirectoryPicker = async () => root;
 }
 
 /**
- * Opens the page and chooses the documents folder with a stand-in picker. With data, DeskLamp's folder is
- * a stand-in seeded with those files, chosen first in Settings.
- * @param {import('@playwright/test').Page} page @param {string} [folder] @param {Record<string, string>} [data]
+ * Opens the page and chooses the documents folder with a stand-in picker.
+ * @param {import('@playwright/test').Page} page @param {string} [folder]
  */
-async function ready(page, folder = join(dir, 'Documents'), data = undefined) {
+async function ready(page, folder = join(dir, 'Documents')) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  if (data) await page.addInitScript(fakeDataFolder, data);
   await page.addInitScript(fakeDiskFolder, readTree(folder));
   await page.addInitScript(() => {
     window.copied = [];
@@ -143,24 +102,11 @@ async function ready(page, folder = join(dir, 'Documents'), data = undefined) {
   });
   await page.goto(PAGE);
   await expect(page.locator('#setup')).toBeVisible();
-  if (data) {
-    await chooseDataFolder(page);
-    // A saved index is searchable at once, so there is nothing left to set up.
-    if (Object.keys(data).length) await expect(page.locator('#setup')).toBeHidden();
-  }
   if (await page.locator('#setup').isVisible()) await page.locator('#pick').click();
   await expect(page.locator('#setup')).toBeHidden();
   await expect(page.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
   await expect(page.locator('#progress')).toBeEmpty();
   return errors;
-}
-
-/** Chooses DeskLamp's folder in Settings, then returns to the previous page. @param {import('@playwright/test').Page} page */
-async function chooseDataFolder(page) {
-  await openSettings(page);
-  await page.locator('#data').click();
-  await expect(page.locator('#data-state')).toContainText('Connected');
-  await page.locator('#settings-back').click();
 }
 
 /** Replaces what the stand-in documents folder holds, as if files changed on disk. @param {import('@playwright/test').Page} page @param {string} folder */
@@ -181,6 +127,30 @@ test('a background refresh of Settings leaves a folder control that is being use
   // Let the page refresh Settings itself, as it does while documents are being read.
   await page.evaluate(() => new Promise((done) => { document.getElementById('q').dispatchEvent(new Event('input')); setTimeout(done, 1200); }));
   await expect(page.locator('#folders-list li').first().getByRole('button', { name: /from the index\?/ })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('the progress bar in Settings keeps filling while documents are read, and is not rebuilt', async ({ page }) => {
+  const errors = await ready(page);
+  await openSettings(page);
+  // Slow each document down so the read lasts several refreshes of Settings.
+  await page.evaluate(() => {
+    const read = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function () { await new Promise((r) => setTimeout(r, 300)); return read.call(this); };
+  });
+  await page.locator('#rebuild').click();
+  await page.locator('#rebuild').click();
+  const bar = page.locator('#settings-waits .bar').first();
+  await expect(bar).toBeVisible();
+  await bar.evaluate((el) => {
+    /** @type {any} */ (el).dataset.mark = '1';
+    /** @type {any} */ (window).barValues = [];
+    new MutationObserver(() => /** @type {any} */ (window).barValues.push(Number(el.getAttribute('aria-valuenow')))).observe(el, { attributes: true, attributeFilter: ['aria-valuenow'] });
+  });
+  await expect(page.locator('#progress')).toBeEmpty({ timeout: 30000 });
+  const seen = await page.evaluate(() => /** @type {any} */ (window).barValues);
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
   expect(errors).toEqual([]);
 });
 
@@ -426,6 +396,23 @@ test('the filter and search in menus open under their own buttons, without scrol
   }
 });
 
+test('opening the filter or search in menu closes the other one', async ({ page }) => {
+  await ready(page);
+  await page.locator('#addfilter').click();
+  await expect(page.locator('#filter-pop')).toBeVisible();
+  await page.locator('#scope').click();
+  await expect(page.locator('#scope-pop')).toBeVisible();
+  await expect(page.locator('#filter-pop')).toBeHidden();
+  await expect(page.locator('#addfilter')).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('#addfilter').click();
+  await expect(page.locator('#filter-pop')).toBeVisible();
+  await expect(page.locator('#scope-pop')).toBeHidden();
+  await expect(page.locator('#scope')).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#filter-pop')).toBeHidden();
+  await expect(page.locator('#q')).toBeFocused();
+});
+
 test('Ctrl+K jumps to the search box, and an empty search suggests what to try', async ({ page }) => {
   await ready(page);
   await page.locator('#settings-open').focus();
@@ -500,7 +487,7 @@ test('preview draws the page and highlights the words', async ({ page }) => {
 test('the main window is only search and one Settings button; Settings holds the statistics and controls', async ({ page }) => {
   await ready(page);
   await expect(page.locator('#settings')).toBeHidden();
-  for (const id of ['#reindex', '#data', '#add-folder', '#copy-details']) await expect(page.locator(id)).toBeHidden();
+  for (const id of ['#reindex', '#add-folder', '#copy-details']) await expect(page.locator(id)).toBeHidden();
   await expect(page.locator('footer button')).toHaveCount(1);
   await openSettings(page);
   await expect(page.locator('#q')).toBeHidden();
@@ -607,21 +594,6 @@ test('remembers the index after reopening, and re-reads only changed documents',
   await expect(page.locator('.group[data-path="Landing Gear.pdf"]')).toHaveCount(0);
 });
 
-test('a second PC loads the index from DeskLamp\'s folder instead of reading every document', async ({ browser }) => {
-  const pcA = await (await browser.newContext()).newPage();
-  await ready(pcA, join(dir, 'Documents'), {});
-  await expect.poll(() => pcA.evaluate(() => Object.keys(window.saved))).toEqual(['desklamp-index.gz']);
-  await expect.poll(() => pcA.evaluate(() => window.saved['desklamp-index.gz'].length)).toBeGreaterThan(100);
-  const saved = await pcA.evaluate(() => window.saved);
-
-  const pcB = await (await browser.newContext()).newPage();
-  const errors = await ready(pcB, join(dir, 'Documents'), saved);
-  expect(await pcB.evaluate(() => window.progress.filter((t) => t?.startsWith('Reading')))).toEqual([]);
-  await search(pcB, '45-1120');
-  expect(await topHit(pcB)).toBe('Hydraulic Pump HP-200.pdf p2');
-  expect(errors).toEqual([]);
-});
-
 /** A stand-in documents folder in memory. @param {{name: string, files: Record<string, string>}[]} folders base64 PDFs by name */
 function fakeDocumentFolders(folders) {
   const make = ({ name, files }) => {
@@ -642,11 +614,10 @@ function fakeDocumentFolders(folders) {
     return dir;
   };
   const queue = folders.map(make);
-  const data = window.showDirectoryPicker;
-  window.showDirectoryPicker = async (o) => (o?.id === 'desklamp' ? data(o) : queue.shift());
+  window.showDirectoryPicker = async () => queue.shift();
 }
 
-test('several documents folders are searched together, shared with another PC, and can be removed', async ({ browser }) => {
+test('several documents folders are searched together and can be removed', async ({ browser }) => {
   const b64 = (name) => readFileSync(join(dir, 'Documents', name)).toString('base64');
   const readable = Object.keys(DOCS).filter((n) => !n.includes('/'));
   const extra = makePdf([['Gasket torque sequence', 'Tighten in a star pattern']], 'Gasket Guide').toString('base64');
@@ -654,17 +625,15 @@ test('several documents folders are searched together, shared with another PC, a
     { name: 'Documents', files: Object.fromEntries(readable.map((n) => [n, b64(n)])) },
     { name: 'Extra', files: { 'Gasket Guide.pdf': extra } },
   ];
-  const open = async (seed, list) => {
+  const open = async (list) => {
     const page = await (await browser.newContext()).newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.addInitScript(fakeDataFolder, seed);
     await page.addInitScript(fakeDocumentFolders, list);
     await page.goto(PAGE);
-    await chooseDataFolder(page);
     return { page, errors };
   };
-  const { page: a, errors } = await open({}, folders);
+  const { page: a, errors } = await open(folders);
   await a.locator('#pick').click();
   await expect(a.locator('#count')).toContainText(`${readable.length} documents`, { timeout: 30000 });
   await openSettings(a);
@@ -677,20 +646,7 @@ test('several documents folders are searched together, shared with another PC, a
   expect(await topHit(a)).toBe('Extra:Gasket Guide.pdf p1');
   await search(a, '45-1120');
   expect(await topHit(a)).toBe('Hydraulic Pump HP-200.pdf p2');
-  await expect.poll(() => a.evaluate(() => Object.keys(window.saved))).toEqual(['desklamp-index.gz']);
-  await expect.poll(() => a.evaluate(() => window.saved['desklamp-index.gz'].length)).toBeGreaterThan(100);
-  const saved = await a.evaluate(() => window.saved);
-
-  // Another PC gets both folders from the shared index and is asked to choose the one it does not have.
-  const { page: b, errors: errorsB } = await open(saved, []);
-  await expect(b.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
-  await search(b, 'gasket torque');
-  expect(await topHit(b)).toBe('Extra:Gasket Guide.pdf p1');
-  await openSettings(b);
-  await expect(b.locator('#folders-list li')).toHaveCount(2);
-  await expect(b.locator('#folders-list li').nth(1)).toContainText('Choose this folder on this PC');
-
-  // Removing a folder drops its documents, and the other PC sees that after loading the index.
+  // Removing a folder drops its documents.
   await openSettings(a);
   const rm = a.locator('#folders-list li').nth(1).getByRole('button', { name: /^Remove/ });
   await rm.click();
@@ -702,7 +658,6 @@ test('several documents folders are searched together, shared with another PC, a
   await search(a, '45-1120');
   expect(await topHit(a)).toBe('Hydraulic Pump HP-200.pdf p2');
   expect(errors).toEqual([]);
-  expect(errorsB).toEqual([]);
 });
 
 /** Rewrites the saved index as an older release kept it: one index for every source, format 7. @param {import('@playwright/test').Page} page @param {boolean} real keep the real index (one source) instead of a stand-in */
@@ -749,10 +704,8 @@ test('an index of several sources saved the old way is rebuilt from the stored t
     { name: 'Extra', files: { 'Gasket Guide.pdf': extra } },
   ];
   const page = await (await browser.newContext()).newPage();
-  await page.addInitScript(fakeDataFolder, {});
   await page.addInitScript(fakeDocumentFolders, folders);
   await page.goto(PAGE);
-  await chooseDataFolder(page);
   await page.locator('#pick').click();
   await expect(page.locator('#count')).toContainText(`${readable.length} documents`, { timeout: 30000 });
   await openSettings(page);
@@ -763,7 +716,6 @@ test('an index of several sources saved the old way is rebuilt from the stored t
   await saveAsFormat7(page, false);
   await page.evaluate(() => { window.progress = []; });
   const reopened = await page.context().newPage();
-  await reopened.addInitScript(fakeDataFolder, {});
   await reopened.addInitScript(fakeDocumentFolders, []);
   await reopened.goto(PAGE); // same origin, same storage: starts with the older saved index
   await expect(reopened.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
@@ -958,7 +910,6 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   const page = await (await browser.newContext()).newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(fakeDataFolder, {});
   await page.addInitScript((initial) => {
     // A folder whose files can be changed by the test: window.docs maps name to {b64, t}.
     window.docs = Object.fromEntries(Object.entries(initial).map(([n, b]) => [n, { b64: b, t: 1000 }]));
@@ -974,13 +925,11 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
         for (const [n, d] of Object.entries(window.docs)) yield { kind: 'file', name: n, getFile: async () => new File([bytes(d.b64)], n, { lastModified: d.t }) };
       },
     };
-    const data = window.showDirectoryPicker;
-    window.showDirectoryPicker = async (o) => (o?.id === 'desklamp' ? data(o) : dir);
+    window.showDirectoryPicker = async () => dir;
     window.progress = [];
     new MutationObserver(() => window.progress.push(document.querySelector('#progress')?.textContent)).observe(document, { subtree: true, childList: true, characterData: true });
   }, { ...Object.fromEntries(readable.map((n) => [n, b64(n)])), 'Gasket Guide.pdf': gasket });
   await page.goto(PAGE);
-  await chooseDataFolder(page);
   await page.locator('#pick').click();
   await expect(page.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
   await expect(page.locator('#progress')).toBeEmpty();
@@ -1050,8 +999,7 @@ function fakeTree({ root, picks }) {
   const top = build('Cloud', root, null);
   const find = (path) => path.split('/').filter(Boolean).reduce((n, p) => n.kids.get(p), top);
   const queue = picks.map((p) => (p ? find(p) : top));
-  const data = window.showDirectoryPicker;
-  window.showDirectoryPicker = async (o) => (o?.id === 'desklamp' ? data(o) : queue.shift());
+  window.showDirectoryPicker = async () => queue.shift();
 }
 
 test('a folder that contains an existing source merges it without reading its documents again, and subfolders can be left out', async ({ page }) => {
@@ -1069,10 +1017,8 @@ test('a folder that contains an existing source merges it without reading its do
     window.progress = [];
     new MutationObserver(() => window.progress.push(document.querySelector('#progress')?.textContent)).observe(document, { subtree: true, childList: true, characterData: true });
   });
-  await page.addInitScript(fakeDataFolder, {});
   await page.addInitScript(fakeTree, { root, picks: ['Library', '', 'Library'] });
   await page.goto(PAGE);
-  await chooseDataFolder(page);
   await page.locator('#pick').click();
   await expect(page.locator('#count')).toContainText(`${readable.length} documents`, { timeout: 30000 });
   await expect(page.locator('#progress')).toBeEmpty();
@@ -1124,10 +1070,8 @@ test('a folder that contains an existing source merges it without reading its do
 test('a very large first read waits for a go-ahead and reads nothing until then', async ({ page }) => {
   const pdf = makePdf([['Sample page']], 'Sample').toString('base64');
   const many = Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`Document ${i}.pdf`, pdf]));
-  await page.addInitScript(fakeDataFolder, {});
   await page.addInitScript(fakeTree, { root: { Big: many }, picks: ['Big'] });
   await page.goto(PAGE);
-  await chooseDataFolder(page);
   await page.locator('#pick').click();
   await expect(page.locator('#sources-plan')).toContainText('Read 2,001 documents?');
   await expect(page.locator('#sources-plan')).toContainText('downloaded');
