@@ -315,18 +315,6 @@ test('remembers the index after reopening, and re-reads only changed documents',
   expect(await topHit(page)).toBe('New Document.pdf p1');
   await search(page, 'landing');
   await expect(page.locator('.group[data-path="Landing Gear.pdf"]')).toHaveCount(0);
-
-  // The changelog notes the update (with a page diff), the removal and the addition, but not the first read.
-  await expect(page.locator('#changes-open')).toHaveText('What changed (3)');
-  await page.locator('#changes-open').click();
-  const log = await page.locator('#changes-list').innerText();
-  expect(log).toContain('Updated: Check Valve Assembly (Valve Assembly.pdf)');
-  expect(log).toMatch(/Text changed on page 2/);
-  expect(log).toContain('Removed: ');
-  expect(log).toContain('Landing Gear.pdf');
-  expect(log).toContain('Added: Brakes (New Document.pdf)');
-  await page.locator('#changes-copy').click();
-  expect(await page.evaluate(() => window.copied.at(-1))).toContain('Valve Assembly.pdf');
 });
 
 test('a second PC loads the index from DeskLamp\'s folder instead of reading every document', async ({ browser }) => {

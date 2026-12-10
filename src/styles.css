@@ -116,10 +116,6 @@ footer button:hover { background: var(--subtle-hover); }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 @media (max-width: 760px) { main { grid-template-columns: 1fr; } #preview { display: none; } }
-#changes { width: min(560px, 92vw); }
-#changes-list { max-height: 60vh; overflow: auto; padding: 0; margin: 8px 0; list-style: none; font-size: 13px; }
-#changes-list li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-#changes-list small { color: var(--dim); }
 #folders { width: min(560px, 92vw); }
 #folders-list { padding: 0; margin: 8px 0; list-style: none; max-height: 60vh; overflow: auto; }
 #folders-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--stroke2); }
