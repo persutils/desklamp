@@ -16,9 +16,11 @@
   <div id="searchrow">
     <input id="q" type="search" role="combobox" aria-label="Search documents" placeholder="Search documents" aria-controls="results"
       aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="Control+K" title="Search (Ctrl+K)" autocomplete="off" spellcheck="false" autofocus>
+    <button id="addfilter" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="filter-pop">Filter ▾</button>
     <button id="scope" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="scope-pop"><span class="lbl">Search in</span> <b id="scope-name">Everything</b> ▾</button>
   </div>
   <div id="recent-pop" role="group" aria-label="Recent searches" hidden></div>
+  <div id="filter-pop" role="group" aria-label="Filters" hidden></div>
   <div id="scope-pop" role="dialog" aria-label="Search in" hidden></div>
   <p id="banner" role="status" hidden></p>
 </header>
