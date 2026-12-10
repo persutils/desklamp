@@ -954,7 +954,7 @@ function pageText(items) {
     out += it.str + (it.hasEOL ? '\n' : '');
     prev = it;
   }
-  return out;
+  return cleanText(out);
 }
 
 // ---- Search and results ----

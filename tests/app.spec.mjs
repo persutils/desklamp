@@ -160,6 +160,13 @@ test('snippets show the heading above the match and keep line breaks, without fo
   expect(await hit.locator('.sb').innerText()).toContain('\n');
 });
 
+test('symbol-font characters are mapped, and unmappable or invisible ones and the lines they leave empty are dropped', async ({ page }) => {
+  await ready(page);
+  const out = await page.evaluate(() => cleanText('\uF0B7 First item\n\uF0A8 Checked\n\uE000\uE001\uE002\uE003\nKeep\u00AD\u200Bme\u0001\n\n\uFFFD'));
+  expect(out).toBe('\u2022 First item\n\u2610 Checked\nKeepme\n');
+  expect(await page.evaluate(() => cleanText('plain\ntext'))).toBe('plain\ntext');
+});
+
 test('snippets skip safety boxes and show the matching body line', async ({ page }) => {
   await ready(page);
   await search(page, 'power supply');
