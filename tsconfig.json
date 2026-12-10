@@ -6,9 +6,30 @@
     "target": "es2024",
     "module": "esnext",
     "moduleResolution": "bundler",
-    "lib": ["es2024", "esnext.collection", "dom", "dom.iterable", "dom.asynciterable"],
+    "lib": [
+      "es2024",
+      "esnext.collection",
+      "dom",
+      "dom.iterable",
+      "dom.asynciterable"
+    ],
     "types": [],
     "skipLibCheck": true
   },
-  "files": ["src/search.js", "src/debug.js", "src/worker.js", "src/app.js", "src/diagnostics.js"]
+  "files": [
+    "src/search.js",
+    "src/debug.js",
+    "src/app/core.js",
+    "src/app/folders.js",
+    "src/app/reading.js",
+    "src/app/filters.js",
+    "src/app/results.js",
+    "src/app/recents.js",
+    "src/app/scope.js",
+    "src/app/sources.js",
+    "src/app/progress.js",
+    "src/app/settings.js",
+    "src/app/start.js",
+    "src/diagnostics.js"
+  ]
 }

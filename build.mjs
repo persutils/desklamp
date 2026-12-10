@@ -25,6 +25,8 @@ for (const [name, code] of [['PDF worker', pdfWorker], ['MiniSearch', miniSearch
 const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 const VERSION = process.env.VERSION ? esc(process.env.VERSION + (process.env.DATE ? ` \u00b7 ${process.env.DATE}` : '')) : 'dev';
 
+// The page script is these files joined in this order, so what one file defines is ready for the next.
+const APP_PARTS = ['core', 'folders', 'reading', 'filters', 'results', 'recents', 'scope', 'sources', 'progress', 'settings', 'start'];
 const parts = {
   VERSION,
   STYLES: read('src/styles.css'),
@@ -33,7 +35,7 @@ const parts = {
   INDEX_WORKER: `${miniSearch}\n${read('src/search.js')}\n${read('src/worker.js')}`,
   SEARCH: read('src/search.js'),
   DEBUG: read('src/debug.js'),
-  APP: read('src/app.js'),
+  APP: APP_PARTS.map((n) => read(`src/app/${n}.js`)).join('\n'),
 };
 let html = read('src/index.html');
 for (const [k, v] of Object.entries(parts)) {
