@@ -278,6 +278,18 @@ test('recent searches and opened documents are offered again, and can be cleared
   await expect(page.locator('#start .chip')).toHaveCount(0);
 });
 
+test('Ctrl+K jumps to the search box, and an empty search suggests what to try', async ({ page }) => {
+  await ready(page);
+  await page.locator('#settings-open').focus();
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('#q')).toBeFocused();
+  await search(page, 'zzzzqqqq');
+  await expect(page.locator('#tips')).toContainText('Check the spelling');
+  await expect(page.locator('#tips')).not.toContainText('only one folder');
+  await search(page, 'pump');
+  await expect(page.locator('#tips')).toBeHidden();
+});
+
 test('preview draws the page and highlights the words', async ({ page }) => {
   await ready(page);
   await search(page, 'MS28775-228');
