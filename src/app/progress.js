@@ -156,6 +156,7 @@ async function stateLines() {
     `${all.length} documents, ${all.reduce((s, m) => s + m.pages, 0)} pages (${files.size} files seen in folder); ${probs.length} with problems, ${unreadable} unreadable; ` +
       `${consoleLog.length} errors or warnings; ${reading ? `reading now ${reading.done} of ${reading.total}` : 'not reading'}`,
     folderState,
+    `watching ${watchers.size} of ${sourceIds().length} folder(s) for changes`,
     `index format ${indexFormat}, this PC's storage used ${mb(est?.usage)} of ${mb(est?.quota)}, kept when space is low: ${keptStorage === null ? 'unknown' : keptStorage ? 'yes' : 'no'}`,
   ];
 }
