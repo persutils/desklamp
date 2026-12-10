@@ -1703,6 +1703,19 @@ function showNote(text, action, label) {
   }
 }
 
+/** Moves to the next or previous matching page of the document being previewed. @param {number} dir */
+function stepMatch(dir) {
+  const cur = opts[selected]?.hit;
+  if (!cur || !res) return;
+  const mid = documentOf(cur.id);
+  const pages = res.hits.filter((x) => documentOf(x.id) === mid).sort((x, y) => x.id - y.id);
+  const next = pages[(pages.findIndex((x) => x.id === cur.id) + dir + pages.length) % pages.length];
+  if (!next || next === cur) return;
+  const k = opts.findIndex((o) => o.hit?.id === next.id);
+  if (k >= 0) select(k);
+  else { expanded.add(mid); render(next.id); }
+}
+
 async function preview() {
   const my = ++pvSeq;
   const h = opts[selected]?.hit;
@@ -1736,6 +1749,26 @@ async function preview() {
   pin.onclick = () => { saveRecents('pinnedDocs', isPinned() ? recents('pinnedDocs').filter((p) => p !== m.path) : [m.path, ...recents('pinnedDocs')], 20); pinLabel(); };
   pinLabel();
   $('pv-head').append(ref, pin);
+  const same = res.hits.filter((x) => documentOf(x.id) === documentOf(h.id)).sort((x, y) => x.id - y.id);
+  if (same.length > 1) {
+    const nav = document.createElement('span');
+    nav.className = 'match-nav';
+    const prev = document.createElement('button');
+    prev.textContent = '‹';
+    prev.title = 'Previous matching page in this document (Shift+F3)';
+    prev.setAttribute('aria-label', 'Previous match in this document');
+    prev.onclick = () => stepMatch(-1);
+    const next = document.createElement('button');
+    next.textContent = '›';
+    next.title = 'Next matching page in this document (F3)';
+    next.setAttribute('aria-label', 'Next match in this document');
+    next.onclick = () => stepMatch(1);
+    const count = document.createElement('span');
+    count.setAttribute('role', 'status');
+    count.textContent = `Match ${same.findIndex((x) => x.id === h.id) + 1} of ${same.length}`;
+    nav.append(prev, count, next);
+    $('pv-head').append(nav);
+  }
   const e = files.get(m.path);
   const src = sourceOf(m.path), root = folders.get(src);
   // The list of files may not be ready yet (or a viewer has none), so a document is also found by its path in a folder that is already allowed.
@@ -2148,6 +2181,7 @@ $('settings-open').onclick = () => showSettings(true);
 $('settings-back').onclick = () => showSettings(false);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && settingsOpen() && !document.querySelector('dialog[open]')) { e.preventDefault(); showSettings(false); }
+  else if (e.key === 'F3' && !settingsOpen()) { e.preventDefault(); stepMatch(e.shiftKey ? -1 : 1); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (settingsOpen()) showSettings(false); $('q').focus(); $('q').select(); }
   else if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); showSettings(!settingsOpen()); }
 });
