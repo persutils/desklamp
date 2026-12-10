@@ -191,7 +191,7 @@ async function preview() {
     canvas.hidden = markCanvas.hidden = true;
     return;
   }
-  const slow = window.setTimeout(() => { if (my === pvSeq) $('pv-wait').hidden = false; }, 300);
+  const slow = window.setTimeout(() => { if (my === pvSeq) { $('pv-wait').hidden = false; $('pv-body').setAttribute('aria-busy', 'true'); } }, 100);
   try {
     if (pv?.path !== m.path) {
       pv?.task.destroy();
@@ -230,7 +230,7 @@ async function preview() {
     if (/** @type {any} */ (err)?.name !== 'RenderingCancelledException' && my === pvSeq) showNote(`${display(m)}: the page could not be shown.`);
   } finally {
     clearTimeout(slow);
-    if (my === pvSeq) $('pv-wait').hidden = true;
+    if (my === pvSeq) { $('pv-wait').hidden = true; $('pv-body').removeAttribute('aria-busy'); }
   }
 }
 

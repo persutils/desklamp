@@ -31,12 +31,10 @@ const GROUPS = /** @type {[string, [string, string, string?][]][]} */ ([
   ]],
   ['App integration', [
     ['mode', 'Where this page is running'],
-    ['protocol', 'Protocol handler: links that open a document'],
     ['shortcuts', 'App shortcuts (taskbar right-click)'],
     ['wco', 'Window Controls Overlay'],
     ['launch', 'Launch Handler: reuse the open window'],
     ['badging', 'Badging'],
-    ['share-target', 'Share Target: share to DeskLamp'],
     ['login', 'Run on login'],
   ]],
   ['Speed and smoothness', [
@@ -142,7 +140,7 @@ function report() {
     'DeskLamp feature check',
     `Browser: ${edge ? `${edge[1] === 'Edg' ? 'Edge' : 'Chromium'} ${edge[2]}` : 'other'} on ${/Windows/.test(navigator.userAgent) ? 'Windows' : 'other OS'}`,
     `Running as: ${standalone ? 'installed app' : 'browser tab'} (${location.protocol === 'https:' ? 'https page' : 'not an https page'})`,
-    `Manifest: ${manifest ? `read, declares ${['file_handlers', 'protocol_handlers', 'shortcuts', 'display_override', 'launch_handler', 'share_target'].filter((k) => manifest[k]).length} of 6 app features` : 'not readable'}`,
+    `Manifest: ${manifest ? `read, declares ${['file_handlers', 'shortcuts', 'display_override', 'launch_handler'].filter((k) => manifest[k]).length} of 4 app features` : 'not readable'}`,
     $('summary').textContent,
   ];
   for (const [group] of GROUPS) {
@@ -275,7 +273,6 @@ const AUTO = {
     const m = ['standalone', 'window-controls-overlay', 'minimal-ui', 'browser'].find((x) => matchMedia(`(display-mode: ${x})`).matches);
     return ['info', standalone ? `Installed app (display mode ${m}).` : 'Browser tab. Run this page in the installed app too.'];
   },
-  async protocol() { return declared(typeof N.registerProtocolHandler === 'function', 'protocol_handlers', 'registerProtocolHandler', undefined, 'The link scheme is web+desklamp. Needs a link in another app to confirm; Edge asks once to allow it.'); },
   async shortcuts() {
     if (!manifest) return ['partial', 'The manifest could not be read here, so open this page from the https site.'];
     return manifest.shortcuts?.length ? ['partial', `The manifest declares ${manifest.shortcuts.length} shortcut(s). Right-click the installed app on the taskbar, then choose Feature check.`] : ['manifest', 'Add "shortcuts" to the manifest to test it. Needs the installed app.'];
@@ -290,7 +287,6 @@ const AUTO = {
     if (!N.setAppBadge) return ['no', 'Badging is missing in this browser.'];
     try { await N.setAppBadge(1); await N.clearAppBadge(); return ['yes', 'Set and cleared the icon badge without an error.']; } catch (e) { return ['partial', `The badge call failed (${/** @type {any} */ (e)?.name}). It usually works only in the installed app.`]; }
   },
-  async 'share-target'() { return declared(true, 'share_target', 'The feature', undefined, 'In another app, use Share and choose DeskLamp.'); },
   async login() { return ['info', 'Not a web feature. Turned on in Edge: Apps, Manage apps, DeskLamp, "Start app on sign-in".']; },
   async yield() {
     const s = W.scheduler;
@@ -484,9 +480,7 @@ async function runAuto() {
     const q = new URLSearchParams(location.search);
     const files = params.files?.length || 0;
     if (files) set('filehandling', 'yes', `Opened with Open with, ${files} file(s) received.`);
-    if (q.has('link')) set('protocol', 'yes', 'Opened from a web+desklamp link.');
     if (q.has('shortcut')) set('shortcuts', 'yes', 'Opened from a taskbar shortcut.');
-    if (q.has('text') || q.has('title') || q.has('url')) set('share-target', 'yes', 'Opened with shared content.');
     set('launch', 'yes', 'A launch reached this page. Check that no second window opened when the app was already open.');
   });
 }

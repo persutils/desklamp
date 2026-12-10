@@ -6,6 +6,7 @@ let loadMs = 0;
 
 /** Fills a list of statistic tiles. @param {string} id @param {[string, string, string?][]} items label, value, note */
 function tiles(id, items) {
+  $(id).removeAttribute('aria-busy');
   $(id).replaceChildren(...items.map(([label, value, note]) => {
     const box = document.createElement('div');
     const dt = document.createElement('dt');
@@ -83,7 +84,7 @@ function showSettings(on) {
     document.body.dataset.view = on ? 'settings' : '';
     $('settings').hidden = !on;
     trail(on ? 'open settings' : 'close settings');
-    if (on) { renderSettings(); $('settings-h').focus(); } else { $('q').focus(); schedulePreview(); }
+    if (on) { if (!$('tiles-search').children.length) { skeletonTiles('tiles-search', 3); skeletonTiles('tiles-pc', 3); } renderSettings(); $('settings-h').focus(); } else { $('q').focus(); schedulePreview(); }
   });
 }
 $('settings-open').onclick = () => showSettings(true);

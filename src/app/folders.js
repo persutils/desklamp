@@ -50,12 +50,62 @@ async function connect(only) {
     total.items.push(...f.items);
   }
   if (any) {
+    watchSources();
     lastCheck = total;
     if (total.items.length) { lastChanges = total; kvPut('lastChanges', total); }
     scheduleSettings();
   }
   return any;
 }
+
+// ---- Watching folders ----
+/** Folders being watched for changes, by source id. @type {Map<string, {dir: Folder, observer: any, timer: number}>} */
+const watchers = new Map();
+const WATCH_DELAY = 3000; // wait for a burst of changes (a sync, a copy) to settle before checking
+
+/** Whether a watch record could change what is indexed: a document, a folder, or a lost count. @param {string} id @param {any} r */
+function matters(id, r) {
+  if (r.type === 'errored' || r.type === 'unknown') return true;
+  const parts = [...(r.relativePathComponents || [])];
+  if (r.changedHandle?.kind === 'directory') return true; // a folder moved or removed takes its documents with it
+  const name = String(parts.at(-1) || r.changedHandle?.name || '');
+  return /\.pdf$/i.test(name) && !isLeftOut(id, parts.join('/'));
+}
+
+/** Checks a source again once its changes have settled, and not while documents are being read. @param {string} id */
+function recheckSoon(id) {
+  const w = watchers.get(id);
+  if (!w) return;
+  clearTimeout(w.timer);
+  w.timer = window.setTimeout(async () => {
+    if (watchers.get(id) !== w) return;
+    if (reading) { recheckSoon(id); return; }
+    trail('documents folder changed, checking');
+    await connect(id);
+  }, WATCH_DELAY);
+}
+
+/**
+ * Keeps the index up to date while the page is open: when documents appear, change or go, the folder is checked again.
+ * Where the browser cannot watch folders (or a folder is not allowed yet) nothing changes: Reindex and the check at
+ * startup still work. @param {string} id
+ */
+async function watchSource(id) {
+  const Observer = /** @type {any} */ (window).FileSystemObserver;
+  const dir = folders.get(id);
+  if (!Observer || !dir || watchers.has(id) || !(await granted(dir, 'read'))) return;
+  /** @type {{dir: Folder, observer: any, timer: number}} */
+  const w = { dir, observer: null, timer: 0 };
+  w.observer = new Observer((/** @type {any[]} */ records) => {
+    if (!sourceIds().includes(id) || folders.get(id) !== dir) { w.observer.disconnect(); watchers.delete(id); return; }
+    if (records.some((r) => matters(id, r))) recheckSoon(id);
+  });
+  watchers.set(id, w);
+  try { await w.observer.observe(dir, { recursive: true }); trail('watching a documents folder'); } catch { watchers.delete(id); }
+}
+
+/** Starts watching every source that is allowed now. */
+const watchSources = () => Promise.all(sourceIds().map(watchSource));
 
 /** Remembers the folder handles for next time; skipped quietly where they can't be stored. */
 const keepFolders = () => { scheduleSettings(); return kvPut('folders', Object.fromEntries(folders)); };

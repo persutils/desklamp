@@ -3,6 +3,8 @@ let busy = false, again = false, lastRefresh = 0;
 async function runSearch(keepId = 0) {
   if (busy) { again = true; return; }
   busy = true;
+  // Placeholders only if the search takes noticeable time, so quick searches do not flash.
+  const slow = window.setTimeout(showResultsSkeleton, 120);
   do {
     again = false;
     if (scope && !sourceIds().includes(scope.src)) setScope(null);
@@ -28,7 +30,33 @@ async function runSearch(keepId = 0) {
     if (!keepId) { expanded.clear(); copies.clear(); }
     render(keep && keep > 0 ? keepId : 0);
   } while (again);
+  clearTimeout(slow);
+  hideResultsSkeleton();
   busy = false;
+}
+
+function showResultsSkeleton() {
+  const sk = $('results-sk');
+  if (!sk.hidden || !$('q').value.trim()) return;
+  sk.replaceChildren(...Array.from({ length: 3 }, () => {
+    const g = document.createElement('div');
+    g.className = 'group';
+    g.append(...skLines('w60 lg', 'w30'));
+    for (let i = 0; i < 2; i++) {
+      const row = document.createElement('div'), txt = document.createElement('div');
+      row.className = 'skrow';
+      txt.append(...skLines('', 'w80'));
+      row.append(...skLines('w100'), txt);
+      g.append(row);
+    }
+    return g;
+  }));
+  sk.hidden = false;
+  $('list').setAttribute('aria-busy', 'true');
+}
+function hideResultsSkeleton() {
+  $('results-sk').hidden = true;
+  $('list').removeAttribute('aria-busy');
 }
 
 /** While reading, update the results now and then so new documents show up. @param {boolean} [now] */
@@ -93,6 +121,7 @@ function optEl(h) {
   const sn = document.createElement('div');
   sn.className = 'sn';
   fillSnippet(sn, res?.snippets[h.id]);
+  if (!res?.snippets[h.id]) { const l = document.createElement('div'); l.className = 'sk-lines'; l.append(...skLines('', 'w80')); sn.append(l); }
   el.append(pg, ...(section ? [sc] : []), sn);
   const i = opts.length;
   opts.push({ el, hit: h });
@@ -293,6 +322,7 @@ async function loadSnippets(ids) {
   if (r !== res) return;
   Object.assign(r.snippets, got);
   for (const o of opts) {
+    if (o.hit && !got[o.hit.id]) o.el.querySelector('.sn .sk-lines')?.remove();
     if (o.hit && got[o.hit.id]) { const sn = /** @type {HTMLElement} */ (o.el.querySelector('.sn')); sn.replaceChildren(); fillSnippet(sn, got[o.hit.id]); }
   }
 }

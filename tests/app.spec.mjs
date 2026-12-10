@@ -594,6 +594,28 @@ test('remembers the index after reopening, and re-reads only changed documents',
   await expect(page.locator('.group[data-path="Landing Gear.pdf"]')).toHaveCount(0);
 });
 
+test('a documents folder is checked again by itself when the browser reports a change, and not for other files', async ({ page }) => {
+  const folder = join(dir, 'Watched');
+  writeDocuments(folder);
+  await page.addInitScript(() => {
+    window.watchCallbacks = [];
+    window.FileSystemObserver = class { constructor(cb) { window.watchCallbacks.push(cb); } async observe() {} disconnect() {} };
+  });
+  const errors = await ready(page, folder);
+  expect(await page.evaluate(() => window.watchCallbacks.length)).toBe(1);
+  const report = (type, name) => page.evaluate(([t, n]) => window.watchCallbacks.forEach((cb) => cb([{ type: t, relativePathComponents: [n], changedHandle: { kind: 'file', name: n } }])), [type, name]);
+  writeFileSync(join(folder, 'New Document.pdf'), makePdf([['Brake caliper rebuild']], 'Brakes'));
+  await changeOnDisk(page, folder);
+  await report('appeared', 'notes.txt'); // not a document: nothing is checked
+  await page.waitForTimeout(4500);
+  await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
+  await report('appeared', 'New Document.pdf');
+  await expect(page.locator('#count')).toContainText(`${READABLE + 1} documents`, { timeout: 30000 });
+  await search(page, 'caliper');
+  expect(await topHit(page)).toContain('New Document.pdf');
+  expect(errors).toEqual([]);
+});
+
 /** A stand-in documents folder in memory. @param {{name: string, files: Record<string, string>}[]} folders base64 PDFs by name */
 function fakeDocumentFolders(folders) {
   const make = ({ name, files }) => {
@@ -1180,6 +1202,51 @@ test('part numbers and groups are found from headings, with names, and filter re
   await expect(page.locator('#filter-pop')).toContainText('Equipment');
 });
 
+test('placeholder shapes clear once content is shown and stop animating with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors = await ready(page);
+  await search(page, 'pump');
+  await expect(page.locator('#results-sk')).toBeHidden();
+  await expect(page.locator('#list')).not.toHaveAttribute('aria-busy', 'true');
+  await page.locator('#settings-open').click();
+  await expect(page.locator('#tiles-pc dd').first()).not.toHaveText('');
+  await expect(page.locator('#settings .sk')).toHaveCount(0);
+  await expect(page.locator('#tiles-pc')).not.toHaveAttribute('aria-busy', 'true');
+  const anim = await page.evaluate(() => {
+    const i = document.createElement('i');
+    i.className = 'sk';
+    document.body.append(i);
+    return getComputedStyle(i).animationName;
+  });
+  expect(anim).toBe('none');
+  expect(errors).toEqual([]);
+});
+
+test('"Open with" on a PDF searches for that document, and the new-search shortcut clears the box', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'launchQueue', { configurable: true, value: { setConsumer: (cb) => { window.launched = cb; } } });
+  });
+  const errors = await ready(page);
+  await page.evaluate(() => window.launched({ files: [{ kind: 'file', getFile: async () => new File([''], 'Hydraulic Pump HP-200.pdf') }], targetURL: location.href }));
+  await expect(page.locator('#q')).toHaveValue('Hydraulic Pump HP-200');
+  await expect(page.locator('#results')).toHaveAttribute('data-q', 'Hydraulic Pump HP-200');
+  expect(await topHit(page)).toBe('Hydraulic Pump HP-200.pdf p1');
+  await openSettings(page);
+  await page.evaluate(() => window.launched({ files: [], targetURL: `${location.href.split('?')[0]}?new=1` }));
+  await expect(page.locator('#settings')).toBeHidden();
+  await expect(page.locator('#q')).toHaveValue('');
+  await expect(page.locator('#q')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('a page opened without a launch queue (a plain tab) still starts, and "?new=1" starts a new search', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(window, 'launchQueue', { configurable: true, value: undefined }); });
+  const errors = await ready(page);
+  await page.goto(`${PAGE}?new=1`);
+  await expect(page.locator('#q')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 test('Settings opens and closes with a fade, or at once when less motion is asked for', async ({ page }) => {
   const errors = await ready(page);
   await page.evaluate(() => {
@@ -1203,3 +1270,4 @@ test('Settings opens and closes with a fade, or at once when less motion is aske
   await expect(page.locator('#settings')).toBeHidden();
   expect(errors).toEqual([]);
 });
+

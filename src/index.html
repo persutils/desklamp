@@ -37,19 +37,20 @@
     </div>
   </section>
   <section id="list" aria-label="Results">
-    <div id="boot" class="wait big" role="status"><span>Loading the index…</span><div class="bar indeterminate" aria-hidden="true"><i></i></div></div>
+    <div id="boot"><p role="status">Loading the index…</p><div class="boot-sk" aria-hidden="true"><div class="group"><i class="sk lg w60"></i><i class="sk w30"></i><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div></div><div class="group"><i class="sk lg w60"></i><i class="sk w30"></i><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div></div><div class="group"><i class="sk lg w60"></i><i class="sk w30"></i><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div></div></div></div>
     <div id="start" hidden></div>
     <div id="filters" aria-label="Search filters"></div>
     <div id="parts" role="region" aria-label="Part numbers" hidden></div>
     <div id="sortbar" hidden><label>Sort by <select id="sort"><option value="best">Best match</option><option value="newest">Newest</option><option value="name">Name</option></select></label></div>
     <div id="types" role="toolbar" aria-label="Document types"></div>
+    <div id="results-sk" aria-hidden="true" hidden></div>
     <div id="results" role="listbox" aria-label="Results"></div>
     <p id="empty"></p>
     <div id="tips" hidden></div>
   </section>
   <section id="preview" aria-label="Page preview">
     <div id="pv-head"></div>
-    <div id="pv-body"><div id="pv-wait" class="wait big" role="status" hidden><span>Loading the page…</span><div class="bar indeterminate" aria-hidden="true"><i></i></div></div><canvas id="pv-canvas" hidden></canvas><canvas id="pv-marks" hidden></canvas></div>
+    <div id="pv-body"><div id="pv-wait" hidden><span class="sr" role="status">Loading the page…</span><div class="sk-page" aria-hidden="true"><i class="sk lg w60"></i><i class="sk"></i><i class="sk"></i><i class="sk w80"></i><i class="sk"></i><i class="sk w50"></i><i class="sk block"></i><i class="sk"></i><i class="sk"></i><i class="sk w80"></i><i class="sk w30"></i></div></div><canvas id="pv-canvas" hidden></canvas><canvas id="pv-marks" hidden></canvas></div>
   </section>
 </main>
 <footer>
