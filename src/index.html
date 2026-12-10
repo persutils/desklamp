@@ -15,7 +15,7 @@
 <header>
   <div id="searchrow">
     <input id="q" type="search" role="combobox" aria-label="Search documents" placeholder="Search documents" aria-controls="results"
-      aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus>
+      aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="Control+K" title="Search (Ctrl+K)" autocomplete="off" spellcheck="false" autofocus>
     <button id="scope" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="scope-pop"><span class="lbl">Search in</span> <b id="scope-name">Everything</b> ▾</button>
   </div>
   <div id="recent-pop" role="group" aria-label="Recent searches" hidden></div>
@@ -41,6 +41,7 @@
     <div id="types" role="toolbar" aria-label="Document types"></div>
     <div id="results" role="listbox" aria-label="Results"></div>
     <p id="empty"></p>
+    <div id="tips" hidden></div>
   </section>
   <section id="preview" aria-label="Page preview">
     <div id="pv-head"></div>

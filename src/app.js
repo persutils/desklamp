@@ -1174,6 +1174,7 @@ function render(keepId = 0) {
   opts = [];
   $('q').setAttribute('aria-expanded', String(!!res?.hits.length));
   $('empty').textContent = res && !res.hits.length ? `No results for “${$('q').value.trim()}”${scope ? ` in ${scopeName()}` : ''}.` : '';
+  renderTips();
   if (!res?.hits.length) { selected = 0; $('types').replaceChildren(); showStatus(); preview(); return; }
   const hits = typeButtons(res.hits);
   /** @type {Map<number, Hit[]>} */
@@ -1444,6 +1445,30 @@ async function openDocument(m) {
   renderStart();
 }
 
+/** Suggestions shown when a search finds nothing. */
+function renderTips() {
+  const box = $('tips');
+  box.replaceChildren();
+  box.hidden = !(res && !res.hits.length);
+  if (box.hidden) return;
+  const ul = document.createElement('ul');
+  const tip = (/** @type {string} */ t) => { const li = document.createElement('li'); li.append(t); ul.append(li); return li; };
+  if (scope) {
+    const li = tip('This search covers only one folder. ');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Search everything';
+    b.onclick = () => { setScope(null); $('q').focus(); };
+    li.append(b);
+  }
+  tip('Check the spelling, or try fewer or different words.');
+  tip('Part numbers and codes can be searched as typed, with or without dashes.');
+  const h = document.createElement('p');
+  h.textContent = 'Try this:';
+  h.style.margin = '4px 0 0';
+  box.append(h, ul);
+}
+
 /** The start screen: what was opened and searched lately, shown while the search box is empty. */
 function renderStart() {
   const box = $('start');
@@ -1618,8 +1643,8 @@ async function preview() {
   }
   const e = files.get(m.path);
   const src = sourceOf(m.path), root = folders.get(src);
-  // A viewer has no list of files, so a document is found by its path in a folder that is already allowed.
-  const readable = !!e || (viewer && !!root && (await granted(root, 'read')));
+  // The list of files may not be ready yet (or a viewer has none), so a document is also found by its path in a folder that is already allowed.
+  const readable = !!e || (!!root && (await granted(root, 'read')));
   if (my !== pvSeq) return;
   if (!readable) {
     if (root) showNote(`${display(m)}, page ${pageOf(h.id)}. Reconnect the folder to see the page.`, async () => { await fileOf(m); schedulePreview(); }, 'Reconnect');
@@ -2028,6 +2053,7 @@ $('settings-open').onclick = () => showSettings(true);
 $('settings-back').onclick = () => showSettings(false);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && settingsOpen() && !document.querySelector('dialog[open]')) { e.preventDefault(); showSettings(false); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (settingsOpen()) showSettings(false); $('q').focus(); $('q').select(); }
   else if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); showSettings(!settingsOpen()); }
 });
 
