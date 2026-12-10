@@ -142,7 +142,7 @@ function report() {
     'DeskLamp feature check',
     `Browser: ${edge ? `${edge[1] === 'Edg' ? 'Edge' : 'Chromium'} ${edge[2]}` : 'other'} on ${/Windows/.test(navigator.userAgent) ? 'Windows' : 'other OS'}`,
     `Running as: ${standalone ? 'installed app' : 'browser tab'} (${location.protocol === 'https:' ? 'https page' : 'not an https page'})`,
-    `Manifest: ${manifest ? 'read' : 'not readable'}`,
+    `Manifest: ${manifest ? `read, declares ${['file_handlers', 'protocol_handlers', 'shortcuts', 'display_override', 'launch_handler', 'share_target'].filter((k) => manifest[k]).length} of 6 app features` : 'not readable'}`,
     $('summary').textContent,
   ];
   for (const [group] of GROUPS) {
@@ -471,7 +471,7 @@ async function runAuto() {
   await idbSet('visits', visitCount).catch(() => {});
   const note = document.querySelector('link[rel=manifest]');
   manifest = null;
-  try { manifest = await (await fetch(/** @type {HTMLLinkElement} */ (note).href)).json(); } catch { manifest = null; }
+  try { manifest = await (await fetch(/** @type {HTMLLinkElement} */ (note).href, { cache: 'no-store' })).json(); } catch { manifest = null; }
   await Promise.all(Object.entries(AUTO).map(async ([id, fn]) => {
     try {
       const r = await within(fn(), 12000);
