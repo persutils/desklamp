@@ -690,3 +690,71 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     expect(await page.evaluate(() => /** @type {any} */ (window).blankSeen)).toBe(0);
   });
 }
+
+test('Reindex reads only new or changed documents per folder, and Rebuild reads everything again', async ({ browser }) => {
+  const b64 = (name) => readFileSync(join(dir, 'Documents', name)).toString('base64');
+  const readable = Object.keys(DOCS).filter((n) => !n.includes('/'));
+  const gasket = makePdf([['Gasket torque sequence', 'Tighten in a star pattern']], 'Gasket Guide').toString('base64');
+  const seal = makePdf([['Seal replacement kit', 'Use the orange lubricant']], 'Seal Guide').toString('base64');
+  const page = await (await browser.newContext()).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(fakeDataFolder, {});
+  await page.addInitScript((initial) => {
+    // A folder whose files can be changed by the test: window.docs maps name to {b64, t}.
+    window.docs = Object.fromEntries(Object.entries(initial).map(([n, b]) => [n, { b64: b, t: 1000 }]));
+    const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+    const dir = {
+      kind: 'directory', name: 'Documents',
+      queryPermission: async () => 'granted', requestPermission: async () => 'granted', isSameEntry: async (o) => o === dir,
+      getFileHandle: async (n) => {
+        if (!window.docs[n]) throw new DOMException('missing', 'NotFoundError');
+        return { kind: 'file', name: n, getFile: async () => new File([bytes(window.docs[n].b64)], n, { lastModified: window.docs[n].t }) };
+      },
+      values: async function* () {
+        for (const [n, d] of Object.entries(window.docs)) yield { kind: 'file', name: n, getFile: async () => new File([bytes(d.b64)], n, { lastModified: d.t }) };
+      },
+    };
+    const data = window.showDirectoryPicker;
+    window.showDirectoryPicker = async (o) => (o?.id === 'desklamp' ? data(o) : dir);
+    window.progress = [];
+    new MutationObserver(() => window.progress.push(document.querySelector('#progress')?.textContent)).observe(document, { subtree: true, childList: true, characterData: true });
+  }, { ...Object.fromEntries(readable.map((n) => [n, b64(n)])), 'Gasket Guide.pdf': gasket });
+  await page.goto(PAGE);
+  await page.locator('#pick-data').click();
+  await expect(page.locator('#data-done')).toBeVisible();
+  await page.locator('#pick').click();
+  await expect(page.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
+  await expect(page.locator('#progress')).toBeEmpty();
+
+  // Nothing changed: nothing is read.
+  await openSettings(page);
+  await page.evaluate(() => { window.progress = []; });
+  await page.locator('#reindex').click();
+  await expect(page.locator('#reading-note')).toContainText('no changes');
+  expect(await page.evaluate(() => window.progress.filter((t) => t?.startsWith('Reading')))).toEqual([]);
+
+  // One document changed, one removed, one added: only those are read.
+  await page.evaluate(([s]) => {
+    window.docs['Gasket Guide.pdf'].t = 5000;
+    delete window.docs['Landing Gear.pdf'];
+    window.docs['Seal Guide.pdf'] = { b64: s, t: 1000 };
+  }, [seal]);
+  await page.locator('#folders-list li').getByRole('button', { name: /^Check for changes/ }).click();
+  await expect(page.locator('#reading-note')).toContainText('1 new, 1 changed, 1 removed');
+  expect(await page.evaluate(() => window.progress.includes('Reading documents: 2 of 2'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await search(page, 'orange lubricant');
+  expect(await topHit(page)).toBe('Seal Guide.pdf p1');
+  await expect(page.locator('.group[data-path="Landing Gear.pdf"]')).toHaveCount(0);
+
+  // Rebuild asks first, then reads every document again.
+  await openSettings(page);
+  await page.evaluate(() => { window.progress = []; });
+  await page.locator('#rebuild').click();
+  await expect(page.locator('#rebuild')).toHaveText('Read every document again?');
+  await page.locator('#rebuild').click();
+  await expect.poll(() => page.evaluate(() => window.progress.some((t) => /^Reading documents: \d+ of (\d+)$/.test(t ?? '') && Number(t.split(' of ')[1]) === Object.keys(window.docs).length))).toBe(true);
+  await expect(page.locator('#progress')).toBeEmpty();
+  expect(errors).toEqual([]);
+});

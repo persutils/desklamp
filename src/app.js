@@ -70,7 +70,7 @@ const call = (type, args = {}) => new Promise((resolve, reject) => {
 /** @type {Map<string, Entry>} */ let files = new Map();
 /** The documents folders chosen on this PC, by source name. @type {Map<string, Folder>} */ let folders = new Map();
 let nextId = 1;
-let gen = 0; // bumped by Reindex so older reading stops
+let gen = 0; // bumped by Rebuild so older reading stops
 /** @type {{done: number, total: number, bytes: number, totalBytes: number, start: number}|null} */
 let reading = null;
 /** @type {Results|null} */ let res = null;
@@ -160,6 +160,7 @@ function setViewer(on) {
 
 function applyViewer() {
   $('reindex').hidden = viewer;
+  $('rebuild').hidden = viewer;
   $('viewer-note').hidden = !viewer;
   $('add-folder').hidden = viewer;
   $('folders-viewer').hidden = !viewer;
@@ -308,13 +309,16 @@ async function connect(only) {
   await showAccess();
   if (viewer) return false; // the index is not rebuilt in viewer mode
   let any = false;
+  const total = { at: Date.now(), added: 0, changed: 0, removed: 0 };
   for (const id of only === undefined ? sourceIds() : [only]) {
     const d = folders.get(id);
     if (!d || !(await granted(d, 'read'))) continue;
     any = true;
     $('progress').textContent = 'Checking for new or changed documents…';
-    await sync(await listFolder(d).then((l) => l.map((e) => ({ ...e, path: inSource(id, e.path) }))), [id]);
+    const f = await sync(await listFolder(d).then((l) => l.map((e) => ({ ...e, path: inSource(id, e.path) }))), [id]);
+    total.added += f.added; total.changed += f.changed; total.removed += f.removed;
   }
+  if (any) { lastCheck = total; scheduleSettings(); }
   return any;
 }
 
@@ -392,11 +396,14 @@ async function useDataFolder(h) {
 }
 
 /**
- * Brings the index up to date with the given folders: read new or changed documents, drop deleted ones.
- * Documents from other folders are left alone. @param {Entry[]} entries @param {string[]} [ids] the sources these files come from
+ * Brings the index up to date with the given folders: read only new or changed documents (by size and
+ * modified time), drop deleted ones. Documents from other folders are left alone.
+ * @param {Entry[]} entries @param {string[]} [ids] the sources these files come from
+ * @returns {Promise<{added: number, changed: number, removed: number}>}
  */
 async function sync(entries, ids = sourceIds()) {
-  if (viewer) return;
+  const found = { added: 0, changed: 0, removed: 0 };
+  if (viewer) return found;
   await pulling; // a shared index being loaded may already cover these documents
   const g = gen;
   for (const path of files.keys()) if (ids.includes(sourceOf(path))) files.delete(path);
@@ -410,15 +417,29 @@ async function sync(entries, ids = sourceIds()) {
       documents.delete(m.path);
       byId.delete(m.id);
       changed = true;
+      found.removed++;
     }
   }
   const todo = entries.filter((e) => {
     const m = documents.get(e.path);
     return !m || m.size !== e.size || m.modified !== e.modified;
   }).sort((a, b) => a.size - b.size);
-  if (g !== gen) return;
+  if (g !== gen) return found;
+  for (const e of todo) found[documents.has(e.path) ? 'changed' : 'added']++;
   await readAll(todo, g);
   if (g === gen && (changed || todo.length)) await pushIndex();
+  return found;
+}
+
+/** What the last check found, shown in Settings. @type {{at: number, added: number, changed: number, removed: number}|null} */
+let lastCheck = null;
+/** Plain-language summary of the last check. */
+function checkNote() {
+  if (!lastCheck) return '';
+  const { added, changed, removed } = lastCheck;
+  const time = new Date(lastCheck.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const parts = [added && `${added} new`, changed && `${changed} changed`, removed && `${removed} removed`].filter(Boolean);
+  return `Last checked at ${time}: ${parts.length ? parts.join(', ') : 'no changes'}.`;
 }
 
 // ---- Reading PDFs ----
@@ -1211,6 +1232,14 @@ async function showFolders() {
       rm.onblur = () => { delete rm.dataset.sure; rm.textContent = 'Remove'; rm.setAttribute('aria-label', `Remove ${sourceLabel(id)}`); };
     };
     act.append(choose);
+    if (ok && !viewer) {
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.textContent = 'Check for changes';
+      check.setAttribute('aria-label', `Check for changes: ${sourceLabel(id)}`);
+      check.onclick = async () => { if (!reading) await connect(id); };
+      act.append(check);
+    }
     if (!viewer) act.append(rm); // the list is shared, so only the owner of the DeskLamp folder changes it
     li.append(text, act);
     rows.push(li);
@@ -1348,7 +1377,7 @@ async function renderSettings() {
     ['With problems', probs.length.toLocaleString()],
   ]);
   const r = reading;
-  $('reading-note').textContent = r ? `Reading documents: ${r.done} of ${r.total}. You can keep searching meanwhile.` : 'The index is up to date with the folders that are allowed on this PC.';
+  $('reading-note').textContent = r ? `Reading documents: ${r.done} of ${r.total}. You can keep searching meanwhile.` : `The index is up to date with the folders that are allowed on this PC. ${checkNote()}`.trim();
   $('problems-none').hidden = probs.length > 0;
   $('problems-list').replaceChildren(...probs.map((m) => {
     const li = document.createElement('li');
@@ -1445,8 +1474,24 @@ $('pick-data').onclick = $('data').onclick = async () => {
   try { await useDataFolder(await /** @type {any} */ (window).showDirectoryPicker({ id: 'desklamp', mode: 'readwrite', startIn: dataDir || [...folders.values()][0] || 'documents' })); } catch { /* cancelled */ }
 };
 $('reconnect').onclick = askNext;
+// Reindex reads only new or changed documents and drops deleted ones; Rebuild forgets everything first.
 $('reindex').onclick = async () => {
   trail('reindex');
+  if (reading) return;
+  if (!(await connect())) $('reading-note').textContent = 'Allow access to a documents folder first (see Folders and access below).';
+};
+$('rebuild').onclick = async () => {
+  const b = $('rebuild');
+  if (!b.dataset.sure) {
+    b.dataset.sure = '1';
+    b.textContent = 'Read every document again?';
+    b.onblur = () => { delete b.dataset.sure; b.textContent = 'Rebuild from scratch'; };
+    return;
+  }
+  b.onblur = null;
+  delete b.dataset.sure;
+  b.textContent = 'Rebuild from scratch';
+  trail('rebuild');
   const entries = [...files.values()];
   await resetAll();
   if (await connect()) return;
