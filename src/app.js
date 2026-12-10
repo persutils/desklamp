@@ -14,7 +14,7 @@ export {};
  */
 /** @typedef {{id: number, tier: number, terms: string[]}} Hit */
 /** @typedef {FileSystemDirectoryHandle & {queryPermission(o: object): Promise<string>, requestPermission(o: object): Promise<string>}} Folder */
-/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number}} Results */
+/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, matched?: number[]}} Results */
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const libUrl = (/** @type {string} */ id) => URL.createObjectURL(new Blob([$(id).textContent], { type: 'text/javascript' }));
@@ -1036,7 +1036,8 @@ function showChips(filters) {
 
 /** Results for filters with no search words: the matching documents (or pages, with a page filter), by name. @param {Filter[]} filters @returns {Results|null} */
 function filterOnly(filters) {
-  const docs = [...documents.values()].filter((m) => !m.error && inScope(m) && passes(m, filters)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 100);
+  const all = [...documents.values()].filter((m) => !m.error && passes(m, filters));
+  const docs = all.filter((m) => inScope(m)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 100);
   const asked = filters.some((f) => f.key === 'page');
   /** @type {Hit[]} */
   const hits = [];
@@ -1044,7 +1045,7 @@ function filterOnly(filters) {
     let n = 0;
     for (let p = 1; p <= m.pages && n < 5; p++) if (asked ? pagePasses(p, filters) : p === 1) { hits.push({ id: m.id * PAGE_ID + p, tier: 3, terms: [] }); n++; }
   }
-  return hits.length ? { hits, snippets: {}, pq: { slots: [], words: [], phrase: '' }, total: hits.length } : null;
+  return hits.length ? { hits, snippets: {}, pq: { slots: [], words: [], phrase: '' }, total: hits.length, matched: all.map((m) => m.id) } : null;
 }
 
 /** Suggested values for a filter field, from the documents. @param {string} key @returns {[string, string][]} value and what it means */
@@ -1067,6 +1068,21 @@ const FILTER_HINTS = { rev: 'revision', doc: 'document number', folder: 'folder'
 
 /** The filter field being typed at the end of the search box, with the part of its value typed so far. */
 const typingFilter = () => $('q').value.match(/(?:^|\s)(rev|doc|folder|type|page|modified):("?[^"\s]*)$/i);
+
+/**
+ * Opens a pop-up menu under its button, left edges aligned, kept inside the window.
+ * @param {HTMLElement} pop @param {HTMLElement} button
+ */
+function placePop(pop, button) {
+  pop.style.left = '0px';
+  const room = /** @type {HTMLElement} */ (pop.offsetParent)?.clientWidth ?? innerWidth;
+  pop.style.left = `${Math.max(16, Math.min(button.offsetLeft, room - pop.offsetWidth - 16))}px`;
+  pop.style.top = `${button.offsetTop + button.offsetHeight + 4}px`;
+}
+addEventListener('resize', () => {
+  if (!$('filter-pop').hidden) placePop($('filter-pop'), $('addfilter'));
+  if (!$('scope-pop').hidden) placePop($('scope-pop'), $('scope'));
+});
 
 /** Lists filter fields, or the values of the field being typed. @param {boolean} [fields] */
 function showFilterPop(fields = false) {
@@ -1097,6 +1113,7 @@ function showFilterPop(fields = false) {
     });
   }
   pop.hidden = false;
+  placePop(pop, $('addfilter'));
   $('addfilter').setAttribute('aria-expanded', 'true');
 }
 /** @param {boolean} [focus] */
@@ -1125,13 +1142,19 @@ async function runSearch(keepId = 0) {
     const { text: q, filters } = parseFilters($('q').value);
     showChips(filters);
     const t0 = performance.now();
-    const narrowed = scope || filters.some((f) => f.key !== 'page');
-    const r = !q.trim() && filters.length ? filterOnly(filters) : q.trim() ? await call('search', { q, docs: narrowed ? [...documents.values()].filter((m) => inScope(m) && passes(m, filters)).map((m) => m.id) : undefined }) : null;
+    const byFilter = filters.some((f) => f.key !== 'page');
+    const ids = (/** @type {(m: Doc) => boolean} */ keep) => [...documents.values()].filter(keep).map((m) => m.id);
+    const r = !q.trim() && filters.length ? filterOnly(filters) : q.trim() ? await call('search', {
+      q,
+      docs: byFilter ? ids((m) => passes(m, filters)) : undefined,
+      scoped: scope ? ids((m) => inScope(m)) : undefined,
+    }) : null;
     if (r && filters.some((f) => f.key === 'page')) { r.hits = r.hits.filter((/** @type {Hit} */ h) => pagePasses(pageOf(h.id), filters)); r.total = r.hits.length; }
     if (r) { timed('search', performance.now() - t0); trail(`search, ${r.total} matching pages`); }
     if (again) continue;
     const keep = keepId && r?.hits.findIndex((/** @type {Hit} */ h) => h.id === keepId);
     res = r;
+    if (!$('scope-pop').hidden) fillScope(true);
     if (!keepId) { expanded.clear(); copies.clear(); }
     render(keep && keep > 0 ? keepId : 0);
   } while (again);
@@ -1578,13 +1601,30 @@ function renderStart() {
   const terms = recents('recentSearches');
   box.hidden = !!res || !(pinned.length || docs.length || terms.length);
   if (box.hidden) return;
-  /** @type {[string, Doc[]][]} */
-  const sections = [['Pinned', /** @type {Doc[]} */ (pinned)], ['Recently opened', /** @type {Doc[]} */ (docs)]];
-  for (const [title, list] of sections) {
-    if (!list.length) continue;
+  /** @type {[string, Doc[], string][]} */
+  const sections = [['Pinned', /** @type {Doc[]} */ (pinned), 'pinnedDocs'], ['Recently opened', /** @type {Doc[]} */ (docs), 'recentDocs']];
+  /** A section heading with its own button to clear that list only. @param {string} title @param {string} key */
+  const heading = (title, key) => {
     const h = document.createElement('h2');
-    h.textContent = title;
-    box.append(h);
+    h.append(title);
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'clear';
+    clear.textContent = 'Clear';
+    clear.setAttribute('aria-label', `Clear ${title.toLowerCase()}`);
+    clear.onclick = () => {
+      saveRecents(key, []);
+      renderStart();
+      fillRecentSearches();
+      (box.hidden ? $('q') : box.querySelector('button.clear') || $('q')).focus();
+      trail(`cleared ${title.toLowerCase()}`);
+    };
+    h.append(clear);
+    return h;
+  };
+  for (const [title, list, key] of sections) {
+    if (!list.length) continue;
+    box.append(heading(title, key));
     for (const m of list) {
       if (!m) continue;
       const b = document.createElement('button');
@@ -1600,9 +1640,7 @@ function renderStart() {
     }
   }
   if (terms.length) {
-    const h = document.createElement('h2');
-    h.textContent = 'Recent searches';
-    box.append(h);
+    box.append(heading('Recent searches', 'recentSearches'));
     const chips = document.createElement('div');
     chips.className = 'chips';
     for (const term of terms) {
@@ -1634,23 +1672,33 @@ function setScope(sc) {
   runSearch();
 }
 
-function fillScope() {
+/** @param {boolean} [keepFocus] keep the focused row focused when the counts change */
+function fillScope(keepFocus = false) {
   const pop = $('scope-pop');
+  const at = keepFocus ? [...pop.querySelectorAll('button')].indexOf(/** @type {any} */ (document.activeElement)) : -1;
   pop.replaceChildren();
+  // With words or filters typed, count only the documents that match, and leave out folders with none.
+  const found = res?.matched ? new Set(res.matched) : null;
   const h = document.createElement('h2');
   h.textContent = 'Search in';
   pop.append(h);
-  const docsIn = (/** @type {{src: string, dir: string}|null} */ sc) => [...documents.values()].filter((m) => inScope(m, sc)).length;
+  const docsIn = (/** @type {{src: string, dir: string}|null} */ sc) => [...documents.values()].filter((m) => inScope(m, sc) && (!found || found.has(m.id))).length;
   const same = (/** @type {{src: string, dir: string}|null} */ a, /** @type {{src: string, dir: string}|null} */ b) => (a?.src ?? null) === (b?.src ?? null) && (a?.dir ?? '') === (b?.dir ?? '');
   const add = (/** @type {string} */ text, /** @type {{src: string, dir: string}|null} */ sc, /** @type {boolean} */ kid) => {
+    const count = docsIn(sc);
+    if (found && !count && sc && !same(sc, scope)) return;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = kid ? 'item kid' : 'item';
     b.setAttribute('aria-current', String(same(sc, scope)));
-    b.append(text);
+    const lab = document.createElement('span');
+    lab.className = 't';
+    lab.textContent = text;
+    b.title = text;
+    b.append(lab);
     const n = document.createElement('span');
     n.className = 'n';
-    n.textContent = `${docsIn(sc)}`;
+    n.textContent = `${count}`;
     b.append(n);
     b.onclick = () => { if (same(sc, scope)) closeScope(); else setScope(sc); };
     pop.append(b);
@@ -1669,8 +1717,10 @@ function fillScope() {
     if (here.length) add(here.join(' › '), scope, true);
     for (const k of [...kids].sort((x, y) => x.localeCompare(y))) add(k, { src: scope.src, dir: scope.dir ? `${scope.dir}/${k}` : k }, true);
   }
+  if (!pop.hidden) placePop(pop, $('scope'));
+  if (at >= 0) (pop.querySelectorAll('button')[at] || pop.querySelector('button[aria-current="true"]'))?.focus();
 }
-function openScope() { fillScope(); $('scope-pop').hidden = false; $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
+function openScope() { fillScope(); $('scope-pop').hidden = false; placePop($('scope-pop'), $('scope')); $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
 function closeScope() { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); $('scope').focus(); }
 $('scope').onclick = () => ($('scope-pop').hidden ? openScope() : closeScope());
 addEventListener('mousedown', (e) => { if (!$('scope-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#scope-pop, #scope')) { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); } });

@@ -262,8 +262,10 @@ test('search can be limited to one folder, and the location breadcrumb sets it',
   await expect(page.locator('#results .group').first()).toBeVisible();
   await page.locator('#scope').click();
   await page.locator('#scope-pop button.item').nth(1).click();
+  await search(page, 'harness');
   await page.locator('#scope-pop button.item', { hasText: /^sub/ }).click();
   await expect(page.locator('#scope-name')).toHaveText('sub');
+  await search(page, 'check');
   await expect(page.locator('#empty')).toHaveText('No results for “check” in sub.');
   await page.keyboard.press('Escape');
   await expect(page.locator('#scope-pop')).toBeHidden();
@@ -286,7 +288,7 @@ test('recent searches and opened documents are offered again, and can be cleared
   await page.locator('#q').press('Enter');
   await page.locator('#q').fill('');
   await expect(page.locator('#results')).toHaveAttribute('data-q', '');
-  await expect(page.locator('#start h2')).toHaveText(['Recently opened', 'Recent searches']);
+  await expect(page.locator('#start h2')).toHaveText(['Recently openedClear', 'Recent searchesClear']);
   await expect(page.locator('#start .doc')).toHaveCount(1);
   await page.locator('#q').focus();
   await expect(page.locator('#recent-pop .term')).toHaveText(['MS28775-228']);
@@ -296,6 +298,50 @@ test('recent searches and opened documents are offered again, and can be cleared
   await page.locator('#q').fill('');
   await page.locator('#recent-pop .rm').click();
   await expect(page.locator('#start .chip')).toHaveCount(0);
+});
+
+test('each recent list on the start screen is cleared on its own', async ({ page }) => {
+  await ready(page);
+  await search(page, 'MS28775-228');
+  await page.locator('#q').press('Enter');
+  await page.getByRole('button', { name: 'Pin', exact: true }).click();
+  await page.locator('#q').fill('');
+  await expect(page.locator('#start h2')).toHaveText(['PinnedClear', 'Recent searchesClear']);
+  await page.getByRole('button', { name: 'Clear recent searches' }).click();
+  await expect(page.locator('#start h2')).toHaveText(['PinnedClear']);
+  await expect(page.locator('#start .doc')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear pinned' }).click();
+  await expect(page.locator('#start h2')).toHaveText(['Recently openedClear']);
+  await page.getByRole('button', { name: 'Clear recently opened' }).click();
+  await expect(page.locator('#start')).toBeHidden();
+});
+
+test('the search in counts follow the search words, and folders without matches are left out', async ({ page }) => {
+  await ready(page);
+  await page.locator('#scope').click();
+  await page.locator('#scope-pop button.item').nth(1).click();
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toBeVisible();
+  await search(page, 'harness');
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toContainText('1');
+  await search(page, 'zzzzqqqq');
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toHaveCount(0);
+  await search(page, 'harness');
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toBeVisible();
+  await page.locator('#q').fill('');
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toBeVisible();
+});
+
+test('the filter and search in menus open under their own buttons, without scrolling sideways', async ({ page }) => {
+  await ready(page);
+  for (const [button, pop] of [['#addfilter', '#filter-pop'], ['#scope', '#scope-pop']]) {
+    await page.locator(button).click();
+    const [b, p] = await Promise.all([page.locator(button).boundingBox(), page.locator(pop).boundingBox()]);
+    // Left edges line up, unless that would push the menu past the window edge.
+    expect((p?.x ?? 0) <= (b?.x ?? 0) + 2 && (p?.x ?? 0) + (p?.width ?? 0) <= 1280).toBe(true);
+    expect((p?.y ?? 0) >= (b?.y ?? 0) + (b?.height ?? 0)).toBe(true);
+    expect(await page.locator(pop).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+  }
 });
 
 test('Ctrl+K jumps to the search box, and an empty search suggests what to try', async ({ page }) => {
@@ -319,7 +365,7 @@ test('a document can be pinned to the start screen, and its reference copied', a
   await expect(page.getByRole('button', { name: 'Unpin' })).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#q').fill('');
   await expect(page.locator('#results')).toHaveAttribute('data-q', '');
-  await expect(page.locator('#start h2').first()).toHaveText('Pinned');
+  await expect(page.locator('#start h2').first()).toHaveText('PinnedClear');
   await expect(page.locator('#start .doc')).toHaveCount(1);
 });
 
