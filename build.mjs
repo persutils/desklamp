@@ -21,7 +21,7 @@ for (const [name, code] of [['PDF worker', pdfWorker], ['MiniSearch', miniSearch
   if (/\bimport\.meta\b|^\s*(import|export)\s/m.test(code)) throw new Error(`build: ${name} still has module syntax`);
 }
 
-// Release builds pass VERSION and DATE; local builds show "dev".
+// The Pages build passes VERSION and DATE; local builds show "dev".
 const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 const VERSION = process.env.VERSION ? esc(process.env.VERSION + (process.env.DATE ? ` \u00b7 ${process.env.DATE}` : '')) : 'dev';
 
