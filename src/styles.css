@@ -98,14 +98,10 @@ mark { background: var(--mark); color: inherit; border-radius: var(--r-sm); }
 #pv-canvas { background: #fff; box-shadow: var(--shadow8); border-radius: var(--r-sm); }
 #pv-marks { mix-blend-mode: multiply; pointer-events: none; }
 
-footer { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--bg1); border-top: 1px solid var(--stroke2); color: var(--fg3); font-size: 12px; line-height: 16px; flex-wrap: wrap; }
-footer #version { color: var(--fg3); font-size: 12px; line-height: 16px; padding-inline: 4px; white-space: nowrap; user-select: text; }
+footer { grid-row: 3; display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--bg1); border-top: 1px solid var(--stroke2); color: var(--fg3); font-size: 12px; line-height: 16px; flex-wrap: wrap; }
 footer .grow { flex: 1; }
 footer button { font-size: 12px; min-height: 28px; padding: 0 10px; font-weight: 400; background: transparent; border-color: transparent; color: var(--fg2); }
 footer button:hover { background: var(--subtle-hover); }
-#problems summary { cursor: pointer; color: var(--fg1); }
-#problems div { position: absolute; bottom: 44px; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 12px; color: var(--fg1); }
-#problems ul { max-height: 40vh; overflow: auto; padding: 0 0 0 16px; margin: 8px 0 0; }
 
 @media (forced-colors: active) {
   .opt[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
@@ -116,11 +112,42 @@ footer button:hover { background: var(--subtle-hover); }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 @media (max-width: 760px) { main { grid-template-columns: 1fr; } #preview { display: none; } }
-#folders { width: min(560px, 92vw); }
-#folders-list { padding: 0; margin: 8px 0; list-style: none; max-height: 60vh; overflow: auto; }
+#folders-list { margin: 8px 0; }
 #folders-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--stroke2); }
 #folders-list li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 #folders-list .hint { display: block; }
 #folders-list li > div:last-child { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 #banner { margin: 8px 0 0; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--stroke2); border-left: 4px solid var(--brand-fg); border-radius: var(--r-md); color: var(--fg1); box-shadow: var(--shadow2); }
-#viewer-note { padding-inline: 4px; color: var(--fg2); }
+#viewer-note { color: var(--fg2); }
+
+#settings-open { font-size: 14px; }
+#settings-open.attn { color: var(--brand-fg); font-weight: 600; }
+body[data-view="settings"] > header, body[data-view="settings"] > main, body[data-view="settings"] > footer { display: none; }
+#settings { grid-row: 1 / 4; overflow: auto; min-height: 0; background: var(--bg3); }
+.settings-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: var(--bg1); border-bottom: 1px solid var(--stroke2); }
+.settings-bar h1 { font: 600 20px/28px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0; }
+.settings-bar h1:focus { outline: none; }
+.settings-body { max-width: 960px; margin: 0 auto; padding: 16px 24px 48px; display: grid; gap: 16px; }
+.settings-body > section { background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); padding: 16px 20px; }
+.settings-body h2 { font-size: 16px; line-height: 22px; font-weight: 600; margin: 0 0 8px; }
+.settings-body h3 { font-size: 14px; line-height: 20px; font-weight: 600; margin: 16px 0 4px; }
+.settings-body .hint { color: var(--fg3); font-size: 12px; line-height: 16px; margin: 4px 0 8px; }
+.settings-body .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 0; }
+.settings-body ul.plain, .settings-body ol.plain { list-style: none; padding: 0; margin: 4px 0; }
+.settings-body ol.plain { counter-reset: n; }
+.settings-body ol.plain li { counter-increment: n; }
+.settings-body ol.plain li::before { content: counter(n) "."; color: var(--fg3); display: inline-block; min-width: 24px; }
+.settings-body li { overflow-wrap: anywhere; padding: 2px 0; }
+.settings-body .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 24px; }
+.settings-body summary { cursor: pointer; font-weight: 600; min-height: 24px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin: 8px 0; }
+.tiles > div { background: var(--bg3); border: 1px solid var(--stroke2); border-radius: var(--r-md); padding: 8px 12px; }
+.tiles dt { color: var(--fg3); font-size: 12px; line-height: 16px; }
+.tiles dd { margin: 0; font: 600 20px/28px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; overflow-wrap: anywhere; }
+.tiles dd small { display: block; font: 400 12px/16px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg3); }
+#problems-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid var(--stroke2); padding: 6px 0; }
+#problems-list li > span { min-width: 0; }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 72px; margin: 8px 0 0; border-bottom: 1px solid var(--stroke1); }
+.bars span { flex: 1; min-height: 2px; background: var(--brand-fg); border-radius: var(--r-sm) var(--r-sm) 0 0; }
+.bar-axis { display: flex; justify-content: space-between; color: var(--fg3); font-size: 12px; line-height: 16px; }
+@media (forced-colors: active) { .bars span { background: Highlight; } .tiles > div, .settings-body > section { border: 1px solid CanvasText; } }

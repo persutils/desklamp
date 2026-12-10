@@ -119,7 +119,7 @@ async function fileOf(m, ask = true) {
   const id = sourceOf(m.path);
   let root = folders.get(id);
   if (!root && viewer && ask) { await chooseFolder(id); root = folders.get(id); } // the first time a result is opened
-  if (!root) { if (ask) showNote(`Choose the folder "${sourceLabel(id)}" on this PC (Folders) to open this document.`); return null; }
+  if (!root) { if (ask) showNote(`Choose the folder "${sourceLabel(id)}" on this PC (Settings) to open this document.`); return null; }
   if (!(await granted(root, 'read'))) {
     if (!ask || (await root.requestPermission({ mode: 'read' })) !== 'granted') return null;
     connect(id);
@@ -130,7 +130,7 @@ async function fileOf(m, ask = true) {
     for (const p of parts.slice(0, -1)) h = await h.getDirectoryHandle(p);
     return await (await h.getFileHandle(parts.at(-1))).getFile();
   } catch {
-    if (ask) showNote(`"${display(m)}" was not found in the folder "${sourceLabel(id)}". Choose the folder that holds it (Documents folders).`);
+    if (ask) showNote(`"${display(m)}" was not found in the folder "${sourceLabel(id)}". Choose the folder that holds it (Settings).`);
     return null;
   }
 }
@@ -163,12 +163,11 @@ function applyViewer() {
   $('viewer-note').hidden = !viewer;
   $('add-folder').hidden = viewer;
   $('folders-viewer').hidden = !viewer;
-  // A viewer has nothing to set up except connecting the owner's documents folders to its own copies (Connect documents).
-  for (const id of ['data', 'copy-support']) $(id).hidden = viewer;
+  // A viewer has nothing to set up except connecting the owner's documents folders to its own copies.
+  $('data').hidden = viewer;
   if (viewer) { $('recheck-wrap').hidden = true; $('setup').hidden = true; }
   showFolders();
 }
-const reportLabel = () => 'Save support report';
 
 /** Leaves viewer mode: forgets the shared folder on this PC and shows the setup page. */
 async function leaveViewer() {
@@ -179,6 +178,7 @@ async function leaveViewer() {
   $('data-done').hidden = true;
   setViewer(false);
   $('setup').hidden = false;
+  showSettings(false);
 }
 $('viewer-leave').onclick = leaveViewer;
 
@@ -296,6 +296,8 @@ async function showAccess() {
   let waiting = !!dataDir && !(await granted(dataDir, viewer ? 'read' : 'readwrite'));
   for (const id of sourceIds()) { const d = folders.get(id); if (d && !(await granted(d, 'read'))) waiting = true; }
   $('reconnect').hidden = !waiting;
+  $('settings-flag').hidden = !waiting;
+  $('settings-open').classList.toggle('attn', waiting);
 }
 
 /**
@@ -317,7 +319,7 @@ async function connect(only) {
 }
 
 /** Remembers the folder handles for next time; skipped quietly where they can't be stored. */
-const keepFolders = () => kvPut('folders', Object.fromEntries(folders));
+const keepFolders = () => { scheduleSettings(); return kvPut('folders', Object.fromEntries(folders)); };
 
 /** Saves the list of folders and shares it with the other PCs. @param {string[]} ids */
 async function setSources(ids) {
@@ -380,6 +382,7 @@ async function useDataFolder(h) {
   // Picked the folder that holds the DeskLamp folder: step into it.
   if (!h.name.match(/desk\s*lamp/i)) { const d = await findSub(h, /desk\s*lamp/i); if (d) h = d; }
   dataDir = h;
+  scheduleSettings();
   const loading = pullIndex(true);
   $('data-done').hidden = false;
   await kvPut('dataDir', h);
@@ -1214,10 +1217,7 @@ async function showFolders() {
   }
   ul.replaceChildren(...rows);
   $('folders-empty').hidden = rows.length > 0;
-  if (viewer) $('change').textContent = 'Connect documents';
-  else $('change').textContent = sourceIds().length > 1 ? `Documents folders (${sourceIds().length})` : 'Documents folders';
 }
-$('change').onclick = () => { showFolders(); $('folders').showModal(); };
 
 // ---- Status line ----
 function showStatus() {
@@ -1234,23 +1234,9 @@ function showStatus() {
     const left = frac > 0.03 ? Math.ceil((el / frac - el) / 60000) : 0;
     $('progress').textContent = `Reading documents: ${r.done} of ${r.total}${left ? `, about ${left} min left` : ''}`;
   } else $('progress').textContent = '';
-  const probs = [...documents.values()].filter((m) => m.error || m.empty).sort((a, b) => a.name.localeCompare(b.name));
-  $('problems').hidden = !probs.length;
-  $('problems').querySelector('summary').textContent = `Problems (${probs.length})`;
-  $('problems').querySelector('ul').replaceChildren(...probs.map((m) => {
-    const li = document.createElement('li');
-    li.textContent = `${m.path}: ${m.error || problemNote(m)}`;
-    return li;
-  }));
+  scheduleSettings();
 }
 
-/** Most problem lines listed in the support report; the rest are only counted. */
-const MAX_PROBLEMS = 12;
-
-/** Page numbers listed per document with empty pages. */
-const MAX_EMPTY_PAGES = 8;
-
-/** The documents with a problem (unreadable, or with pages that have no text), by name. */
 /**
  * What to tell the person about a document with empty pages. A document with (almost) no text is
  * a scan: it cannot be searched without text recognition, so it is called out as such.
@@ -1266,62 +1252,6 @@ function problemDocuments() {
   return [...documents.values()].filter((m) => m.error || m.empty).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/**
- * The documents with a problem, as masked text. Documents that differ only by name and size are listed once with a count.
- * File names are reduced to their shape (A letter, 9 digit).
- */
-function problemLines() {
-  /** @type {Map<string, Doc[]>} */
-  const groups = new Map();
-  const detail = (/** @type {Doc} */ m) => {
-    const d = m.diag;
-    const pages = d ? d.empty.slice(0, MAX_EMPTY_PAGES) : [];
-    const scan = m.pages && m.empty >= m.pages * 0.5 ? (m.empty >= m.pages * 0.9 ? 'no searchable text | ' : 'mostly scanned | ') : '';
-    const empty = m.empty ? `${scan}empty ${m.empty}/${m.pages}${d ? ` [${pages.join(',')}${m.empty > pages.length ? ',…' : ''}]` : ''}` : '';
-    return [
-      m.error ? `ERROR ${m.error}${d?.err ? ` (${maskMessage(d.err)})` : ''}` : '', empty,
-      d ? `bm ${d.bm} hd ${d.hd} title ${d.ts}${d.tr ? ' (revision text removed)' : ''} size ${d.sz.join('/')} printed ${d.pr[0]}${d.pr[1] ? ' trusted' : ''} rev ${d.rv ? 'yes' : 'no'}` : 'no details (reindex to add)',
-    ].filter(Boolean).join(' | ');
-  };
-  for (const m of problemDocuments()) {
-    const k = detail(m);
-    groups.set(k, [...(groups.get(k) || []), m]);
-  }
-  const rows = [...groups].sort((a, b) => b[1].length - a[1].length);
-  const lines = rows.slice(0, MAX_PROBLEMS).map(([k, g]) => (g.length > 1
-    ? `${g.length} × ${k}`
-    : `${maskName(g[0].name)} (${(g[0].size / 1048576).toFixed(1)} MB) | ${k}`));
-  const rest = rows.slice(MAX_PROBLEMS).reduce((n, [, g]) => n + g.length, 0);
-  if (rest) lines.push(`…and ${rest} more with problems`);
-  return lines;
-}
-
-/** What was fixed or worked around while reading, as counts (no names). */
-function correctionLines() {
-  const all = [...documents.values()].filter((m) => !m.error && m.diag);
-  const count = (/** @type {(m: Doc) => boolean} */ f) => all.filter(f).length;
-  const scans = count((m) => m.pages > 0 && m.empty >= m.pages * 0.9);
-  return [
-    ['titles replaced by the file name (no usable title found)', count((m) => m.diag?.ts === 'file name')],
-    ['titles with revision or date text removed', count((m) => !!m.diag?.tr)],
-    ['documents where non-heading bookmarks or lines (bare numbers, bracketed labels) were dropped', count((m) => !!m.diag?.jk)],
-    ['documents whose printed page numbers were inferred from a steady offset', count((m) => !!m.diag?.pi)],
-    ['documents with printed page numbers not trusted (PDF page shown only)', count((m) => !m.diag?.pr[1])],
-    ['documents with no searchable text (scanned, flagged in the list)', scans],
-  ].filter(([, n]) => n).map(([k, n]) => `${k}: ${n}`);
-}
-
-/** Counts of how the library was read, for the summary. */
-function libraryCounts() {
-  const all = [...documents.values()];
-  const count = (/** @type {(m: Doc) => boolean} */ f) => all.filter(f).length;
-  const unanalysed = count((m) => !m.diag);
-  return `bookmarks ${count((m) => !!m.diag?.bm)}, detected headings ${count((m) => !!m.diag?.hd)}, neither ${count((m) => !!m.diag && !m.diag.bm && !m.diag.hd)}; ` +
-    `titles from heading ${count((m) => m.diag?.ts === 'heading')}, metadata ${count((m) => m.diag?.ts === 'metadata')}, file name ${count((m) => m.diag?.ts === 'file name')}; ` +
-    `trusted page numbers ${count((m) => !!m.diag?.pr[1])}, revision found ${count((m) => !!m.diag?.rv)}` +
-    (unanalysed ? `; ${unanalysed} not yet analysed (reindex)` : '');
-}
-
 /** Puts text on the clipboard. @param {string} text */
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); } catch {
@@ -1334,78 +1264,7 @@ async function copyText(text) {
   }
 }
 
-/** The most common values with counts, "a ×3; b ×2". @param {Iterable<string>} values @param {number} n */
-function common(values, n = 5) {
-  /** @type {Map<string, number>} */
-  const c = new Map();
-  for (const v of values) if (v) c.set(v, (c.get(v) || 0) + 1);
-  return [...c].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ×${v}`).join('; ') || 'none';
-}
-
-/** Document types with fewer documents than this are merged into one "Other" group in the profile (as are all but the biggest few types). */
-const MIN_TYPE_SIZE = 5;
-
-/** Most document types profiled on their own; the rest join "Other". */
-const MAX_TYPES = 3;
-
-/** How many patterns are listed per category in the profile. */
-const TOP_PATTERNS = 3;
-
-/**
- * How the library is laid out, per document type, with every word masked ([Word], [CODE], [n]).
- * Safe to paste into a chat: no real text, names or codes. Document types come from the file names.
- * @returns {string[]}
- */
-function profileLines() {
-  const all = [...documents.values()].filter((m) => !m.error);
-  if (!all.length) return ['no documents yet'];
-  const pct = (/** @type {number} */ n, /** @type {number} */ of) => `${of ? Math.round((100 * n) / of) : 0}%`;
-  const place = (/** @type {string|undefined} */ p) => ({ t: 'top', b: 'bottom', x: 'elsewhere' })[p || ''] || '';
-  /** @type {Map<string, Doc[]>} */
-  const byType = new Map();
-  for (const m of all) {
-    const k = autoType(m) || '(no type code)';
-    byType.set(k, [...(byType.get(k) || []), m]);
-  }
-  const sorted = [...byType.values()].sort((a, b) => b.length - a.length);
-  const big = sorted.filter((g) => g.length >= MIN_TYPE_SIZE).slice(0, MAX_TYPES);
-  const other = sorted.filter((g) => !big.includes(g)).flat();
-  /** @type {[string, Doc[]][]} */
-  const groups = big.map((g, i) => [`Type ${i + 1}`, g]);
-  if (other.length) groups.push(['Other (remaining types)', other]);
-  const lines = [
-    'Words, names and codes are replaced by placeholders: [n] number, [CODE] letters+digits, [LETTER] one capital, [CAPS] [Word] [Words] words. Types are numbered by size.',
-  ];
-  for (const [label, g] of groups) {
-    const an = g.filter((m) => m.diag?.edge);
-    const pages = g.reduce((s, m) => s + m.pages, 0);
-    const empty = g.reduce((s, m) => s + m.empty, 0);
-    const scanned = g.filter((m) => m.pages && m.empty / m.pages >= 0.5).length;
-    const ratios = an.map((m) => (m.diag?.sz[0] ? (m.diag.sz[1] / m.diag.sz[0]).toFixed(1) : '0'));
-    const heads = g.flatMap((m) => (m.sections || []).slice(0, 200).map((x) => `d${x[1]} ${maskLine(String(x[2]))}`));
-    const rm = an.length ? (an.reduce((s, m) => s + (m.diag?.rm || 0), 0) / Math.max(1, an.reduce((s, m) => s + m.pages, 0))).toFixed(1) : '0';
-    const rows = [
-      ['', `bookmarks ${pct(g.filter((m) => m.diag?.bm).length, g.length)}, detected headings ${pct(g.filter((m) => m.diag?.hd).length, g.length)}, ` +
-        `neither ${pct(g.filter((m) => m.diag && !m.diag.bm && !m.diag.hd).length, g.length)}; empty pages ${pct(empty, pages)}${scanned ? `, mostly-empty (scanned?) ${scanned}` : ''}`],
-      ['title source', common(an.map((m) => m.diag?.ts || ''), TOP_PATTERNS)],
-      ['title patterns', common(g.map((m) => maskLine(m.title)), TOP_PATTERNS)],
-      ['page-1 largest/body size', common(ratios, TOP_PATTERNS)],
-      ['heading patterns', common(heads, TOP_PATTERNS)],
-      ['header', common(an.flatMap((m) => (m.diag?.edge?.h || []).map((x) => x[0])), TOP_PATTERNS)],
-      ['footer', common(an.flatMap((m) => (m.diag?.edge?.f || []).map((x) => x[0])), TOP_PATTERNS)],
-      ['revision', `${pct(an.filter((m) => m.diag?.rv).length, an.length)}, ${common(an.map((m) => place(m.diag?.rl)), 2)}`],
-      ['printed page numbers', `${pct(an.filter((m) => m.diag?.pp).length, an.length)}, ${common(an.map((m) => place(m.diag?.pp)), 2)}, trusted ${pct(an.filter((m) => m.diag?.pr[1]).length, an.length)}`],
-      ['repeated lines removed per page', rm],
-    ];
-    lines.push(
-      `== ${label}: ${g.length} documents, ${pages} pages, file-name shape ${common(g.map((m) => maskName(m.name)), 2)}`,
-      ...rows.filter(([, v]) => v !== 'none' && v !== '0').map(([k, v]) => (k ? `${k}: ${v}` : v)),
-    );
-  }
-  return lines;
-}
-
-/** The state of this PC's setup and index, for the support report. */
+/** Lines for the troubleshooting copy: counts and states only, no document text, file names or search words. */
 async function stateLines() {
   const perm = async (/** @type {Folder|null} */ d, /** @type {'read'|'readwrite'} */ mode) => (d ? await d.queryPermission({ mode }) : 'not chosen');
   const est = await navigator.storage?.estimate?.().catch(() => null);
@@ -1414,7 +1273,6 @@ async function stateLines() {
   const probs = problemDocuments();
   const unreadable = all.filter((m) => m.error).length;
   const dataPerm = await perm(dataDir, viewer ? 'read' : 'readwrite');
-  // Folder names are masked: only counts and permissions are reported.
   const states = [];
   for (const id of sourceIds()) states.push(folders.has(id) ? await perm(folders.get(id) || null, 'read') : 'not chosen on this PC');
   const folderState = `${states.length} documents folder(s): ${states.join(', ')}${!folders.size && files.size ? ' (picked the older way, asks every visit)' : ''}; ` +
@@ -1424,55 +1282,112 @@ async function stateLines() {
       `${consoleLog.length} errors or warnings; ${reading ? `reading now ${reading.done} of ${reading.total}` : 'not reading'}`,
     folderState,
     `index format ${indexFormat}, this PC's storage used ${mb(est?.usage)} of ${mb(est?.quota)}`,
-    libraryCounts(),
   ];
 }
 
-/** Everything worth pasting when something looks wrong: no document text, file names or search words. */
-async function supportReport() {
-  trail('copy support report');
+/** Text for troubleshooting: no document text, file names or search words. */
+async function detailsText() {
+  trail('copy details');
   /** Sections with nothing to show are left out. @param {string} title @param {string[]} lines */
   const section = (title, lines) => (lines.length ? ['', `== ${title}`, ...lines] : []);
-  const probs = problemLines();
   return [
-    `DeskLamp support report ${new Date().toISOString().slice(0, 10)}`,
-    'Document text, file names and search words are replaced by placeholders; error type names are kept. Nothing is sent anywhere.',
+    `DeskLamp details ${new Date().toISOString().slice(0, 10)}`,
+    'Document text, file names and search words are not included. Nothing is sent anywhere.',
     ...section('Summary', await stateLines()),
     ...section('Debug info', [`version ${$('version').textContent}`, ...environmentLines()]),
     ...section('Timings', timingLines().filter((l) => l !== 'none yet')),
     ...section(`Errors and warnings (${consoleLog.length}, newest last)`, consoleLog.length ? consoleLines() : []),
     ...section('Recent actions', trailLines().filter((l) => l !== 'none').slice(-RECENT_ACTIONS)),
-    ...section('Corrected automatically', correctionLines()),
-    ...section(`Problems (${problemDocuments().length})`, probs),
-    ...section('Library profile', profileLines()),
   ].join('\n');
 }
 
-/** Most recent actions listed in the support report. */
+/** Most recent actions listed in the copied details. */
 const RECENT_ACTIONS = 8;
 
-/** File the support report is saved to in the DeskLamp folder; each save replaces the last. */
-const REPORT_FILE = 'desklamp-support-report.txt';
+$('copy-details').onclick = async () => {
+  await copyText(await detailsText());
+  $('copy-note').textContent = 'Copied';
+  setTimeout(() => { $('copy-note').textContent = ''; }, 4000);
+};
 
-/** Saves the report to the DeskLamp folder, or copies it when that folder is not available. @param {string} text */
-async function saveReport(text) {
-  if (viewer || !(await granted(dataDir, 'readwrite'))) return false;
-  try {
-    const w = await (await /** @type {Folder} */ (dataDir).getFileHandle(REPORT_FILE, { create: true })).createWritable();
-    await w.write(text);
-    await w.close();
-    return true;
-  } catch { return false; }
+// ---- Settings page: statistics and every control that used to sit in the bottom bar ----
+const settingsOpen = () => document.body.dataset.view === 'settings';
+const fmtSize = (/** @type {number} */ n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1048576)).toLocaleString()} MB`);
+const median = (/** @type {number[]|undefined} */ v) => (v?.length ? [...v].sort((a, b) => a - b)[v.length >> 1] : undefined);
+let loadMs = 0;
+
+/** Fills a list of statistic tiles. @param {string} id @param {[string, string, string?][]} items label, value, note */
+function tiles(id, items) {
+  $(id).replaceChildren(...items.map(([label, value, note]) => {
+    const box = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    if (note) { const n = document.createElement('small'); n.textContent = note; dd.append(n); }
+    box.append(dt, dd);
+    return box;
+  }));
 }
 
-$('copy-support').onclick = async () => {
-  const b = $('copy-support');
-  const text = await supportReport();
-  const saved = await saveReport(text);
-  if (!saved) await copyText(text);
-  b.textContent = saved ? `Saved ${REPORT_FILE}` : 'Copied (DeskLamp folder not available)';
-  setTimeout(() => { b.textContent = reportLabel(); }, 4000);
-};
+let settingsTimer = 0;
+/** Refreshes the settings page soon, if it is showing. */
+function scheduleSettings() {
+  if (!settingsOpen() || settingsTimer) return;
+  settingsTimer = window.setTimeout(() => { settingsTimer = 0; renderSettings(); }, 300);
+}
+
+async function renderSettings() {
+  const all = [...documents.values()];
+  const pages = all.reduce((s, m) => s + m.pages, 0);
+  const probs = problemDocuments();
+  tiles('tiles-lib', [
+    ['Documents', all.length.toLocaleString()],
+    ['Pages', pages.toLocaleString()],
+    ['Total size', fmtSize(all.reduce((s, m) => s + m.size, 0))],
+    ['With problems', probs.length.toLocaleString()],
+  ]);
+  const r = reading;
+  $('reading-note').textContent = r ? `Reading documents: ${r.done} of ${r.total}. You can keep searching meanwhile.` : 'The index is up to date with the folders that are allowed on this PC.';
+  $('problems-none').hidden = probs.length > 0;
+  $('problems-list').replaceChildren(...probs.map((m) => {
+    const li = document.createElement('li');
+    li.textContent = `${shownPath(m.path)}: ${m.error || problemNote(m)}`;
+    return li;
+  }));
+  const timing = (/** @type {string} */ k) => median(timings[k]);
+  const search = timing('search');
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  tiles('tiles-search', [
+    ['Index load time', loadMs ? `${(loadMs / 1000).toFixed(1)} s` : '–', 'at startup'],
+    ['Typical search', search === undefined ? '–' : `${search} ms`, search === undefined ? 'search to measure' : 'median this session'],
+    ['Page preview', timing('page preview') === undefined ? '–' : `${timing('page preview')} ms`, 'median this session'],
+  ]);
+  tiles('tiles-pc', [
+    ['Storage used', est?.usage === undefined ? '–' : fmtSize(est.usage), est?.quota ? `of ${fmtSize(est.quota)}` : ''],
+    ['Version', $('version').textContent],
+    ['Index format', String(indexFormat)],
+  ]);
+  const dataOk = dataDir ? await granted(dataDir, viewer ? 'read' : 'readwrite') : false;
+  $('data-state').textContent = dataDir ? `${dataDir.name} · ${dataOk ? 'Connected' : 'Allow access to use it'}${viewer ? ' · read-only' : ''}` : 'Not chosen yet.';
+  $('data').textContent = dataDir ? 'Change DeskLamp folder' : 'Choose DeskLamp folder';
+  await showFolders();
+}
+
+/** Shows or hides the settings page. @param {boolean} on */
+function showSettings(on) {
+  if (settingsOpen() === on) return;
+  document.body.dataset.view = on ? 'settings' : '';
+  $('settings').hidden = !on;
+  trail(on ? 'open settings' : 'close settings');
+  if (on) { renderSettings(); $('settings-h').focus(); } else { $('q').focus(); schedulePreview(); }
+}
+$('settings-open').onclick = () => showSettings(true);
+$('settings-back').onclick = () => showSettings(false);
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && settingsOpen() && !document.querySelector('dialog[open]')) { e.preventDefault(); showSettings(false); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); showSettings(!settingsOpen()); }
+});
 
 async function resetAll() {
   gen++;
@@ -1536,14 +1451,15 @@ $('reindex').onclick = async () => {
   await resetAll();
   if (await connect()) return;
   if (entries.length) sync(entries, [...new Set(entries.map((e) => sourceOf(e.path)))]);
-  else $('setup').hidden = false;
+  else { $('setup').hidden = false; showSettings(false); }
 };
 addEventListener('resize', schedulePreview);
 
 // ---- Start ----
 const initStart = performance.now();
 const init = await call('init');
-timed('index load from this PC', performance.now() - initStart);
+loadMs = performance.now() - initStart;
+timed('index load from this PC', loadMs);
 
 indexFormat = init.format;
 settings = init.settings; // init clears saved data first if an older, incompatible release made it
@@ -1552,7 +1468,7 @@ folders = new Map(Object.entries((await kvGet('folders')) || ((await kvGet('fold
 dataDir = (await kvGet('dataDir')) || null;
 viewer = !!(await kvGet('viewer'));
 if (!('showDirectoryPicker' in window)) {
-  for (const id of ['pick-data', 'pick', 'change', 'data']) $(id).hidden = true;
+  for (const id of ['pick-data', 'pick', 'add-folder', 'data']) $(id).hidden = true;
 }
 if (!folders.size && !documents.size && !files.size) $('setup').hidden = false;
 else if (!folders.size && !viewer) $('recheck-wrap').hidden = false;
