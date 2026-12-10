@@ -710,6 +710,32 @@ test('shows the name from the first page, and corrections are kept and searchabl
   await expect(page.locator('#results .top .rev')).toHaveText('Rev C');
 });
 
+test('field filters narrow results and show as chips that remove them', async ({ page }) => {
+  await ready(page);
+  await search(page, 'widget');
+  const all = await page.locator('#results .group').count();
+  expect(all).toBeGreaterThan(1);
+  await search(page, 'widget doc:DOC-25-GD-0101');
+  await expect(page.locator('#filters .chip')).toHaveCount(1);
+  await expect(page.locator('#results .top')).toHaveAttribute('data-path', 'DOC-25-GD-0101.pdf');
+  expect(await page.locator('#results .group').evaluateAll((g) => g.map((x) => x.dataset.path))).toEqual(expect.arrayContaining(['DOC-25-GD-0101.pdf']));
+  expect(new Set(await page.locator('#results .group').evaluateAll((g) => g.map((x) => x.dataset.path))).size).toBe(1);
+  await search(page, 'widget doc:DOC-25-GD-0101 rev:B type:GD page:3');
+  await expect(page.locator('#filters .chip')).toHaveCount(4);
+  await expect(page.locator('#results .top .p')).toHaveText('p. 3');
+  await search(page, 'widget doc:DOC-25-GD-0101 rev:Z');
+  await expect(page.locator('#results .opt')).toHaveCount(0);
+  await search(page, `widget modified:>${new Date().getFullYear() - 1}`);
+  await expect(page.locator('#results .group').first()).toBeVisible();
+  await search(page, 'widget modified:<2000');
+  await expect(page.locator('#results .opt')).toHaveCount(0);
+  await search(page, 'widget doc:DOC-25-GD-0101');
+  await page.locator('#filters .chip').click();
+  await expect(page.locator('#q')).toHaveValue('widget');
+  await expect(page.locator('#filters .chip')).toHaveCount(0);
+  await expect.poll(() => page.locator('#results .group').count()).toBe(all);
+});
+
 test('narrows results to one document type', async ({ page }) => {
   await ready(page);
   await search(page, 'check');

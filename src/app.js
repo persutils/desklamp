@@ -962,6 +962,78 @@ function pageText(items) {
   return cleanText(out);
 }
 
+// ---- Field filters: "rev:M doc:0042 folder:Library type:GD page:10-20 modified:2026-03" ----
+/** @typedef {{key: string, value: string, raw: string}} Filter */
+const FILTER_KEYS = ['rev', 'doc', 'folder', 'type', 'page', 'modified'];
+const FILTER_NAMES = { rev: 'Rev', doc: 'Document', folder: 'Folder', type: 'Type', page: 'Page', modified: 'Modified' };
+
+/** Splits typed text into the words to search and the field filters in it. @param {string} q @returns {{text: string, filters: Filter[]}} */
+function parseFilters(q) {
+  /** @type {Filter[]} */
+  const filters = [];
+  const text = q.replace(/(^|\s)(rev|doc|folder|type|page|modified):("[^"]*"|\S*)/gi, (all, lead, key, v) => {
+    const value = v.replace(/^"|"$/g, '').trim();
+    if (value) filters.push({ key: key.toLowerCase(), value, raw: all.trim() });
+    return lead;
+  });
+  return { text, filters };
+}
+
+/** The start and end (ms) of a date typed as 2026, 2026-03 or 2026-03-15, or null. @param {string} d @returns {[number, number]|null} */
+function periodOf(d) {
+  const m = d.match(/^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/);
+  if (!m) return null;
+  const y = +m[1], mo = m[2] ? +m[2] - 1 : 0, day = m[3] ? +m[3] : 1;
+  const start = new Date(y, mo, day);
+  const end = m[3] ? new Date(y, mo, day + 1) : m[2] ? new Date(y, mo + 1, 1) : new Date(y + 1, 0, 1);
+  return [start.getTime(), end.getTime()];
+}
+
+const squash = (/** @type {string} */ x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** Whether a document passes the filters about the document (page filters are applied to pages). @param {Doc} m @param {Filter[]} filters */
+function passes(m, filters) {
+  /** @type {Map<string, Filter[]>} */
+  const byKey = new Map();
+  for (const f of filters) if (f.key !== 'page') byKey.set(f.key, [...(byKey.get(f.key) || []), f]);
+  return [...byKey].every(([key, list]) => list.some((f) => {
+    const v = f.value.toLowerCase();
+    if (key === 'rev') return revOf(m).toLowerCase() === v.replace(/^rev\s*/, '');
+    if (key === 'doc') return squash(m.name.replace(/\.pdf$/i, '')).includes(squash(v));
+    if (key === 'folder') return locationOf(m.path).slice(0, -1).join('/').toLowerCase().includes(v);
+    if (key === 'type') return typeOf(m).toLowerCase() === v || typeName(typeOf(m)).toLowerCase() === v;
+    const op = v[0] === '>' || v[0] === '<' ? v[0] : '';
+    const per = periodOf(op ? v.slice(1) : v);
+    if (!per) return false;
+    return op === '>' ? m.modified >= per[0] : op === '<' ? m.modified < per[0] : m.modified >= per[0] && m.modified < per[1];
+  }));
+}
+
+/** Whether a page number passes the page filters ("26" or "10-20"). @param {number} n @param {Filter[]} filters */
+function pagePasses(n, filters) {
+  const list = filters.filter((f) => f.key === 'page');
+  return !list.length || list.some((f) => {
+    const m = f.value.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+    return !!m && n >= +m[1] && n <= +(m[2] || m[1]);
+  });
+}
+
+/** Shows each filter in the search box as a chip that removes it. @param {Filter[]} filters */
+function showChips(filters) {
+  const bar = $('filters');
+  bar.replaceChildren();
+  for (const f of filters) {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.setAttribute('aria-label', `Remove filter ${FILTER_NAMES[/** @type {'rev'} */ (f.key)]} ${f.value}`);
+    const k = document.createElement('b');
+    k.textContent = FILTER_NAMES[/** @type {'rev'} */ (f.key)];
+    b.append(k, ` ${f.value} `, Object.assign(document.createElement('span'), { className: 'x', textContent: '✕', ariaHidden: 'true' }));
+    b.onclick = () => { const q = $('q'); q.value = q.value.replace(f.raw, '').replace(/\s+/g, ' ').trim(); q.focus(); runSearch(); };
+    bar.append(b);
+  }
+}
+
 // ---- Search and results ----
 let busy = false, again = false, lastRefresh = 0;
 async function runSearch(keepId = 0) {
@@ -970,9 +1042,12 @@ async function runSearch(keepId = 0) {
   do {
     again = false;
     if (scope && !sourceIds().includes(scope.src)) setScope(null);
-    const q = $('q').value;
+    const { text: q, filters } = parseFilters($('q').value);
+    showChips(filters);
     const t0 = performance.now();
-    const r = q.trim() ? await call('search', { q, docs: scope ? [...documents.values()].filter((m) => inScope(m)).map((m) => m.id) : undefined }) : null;
+    const narrowed = scope || filters.some((f) => f.key !== 'page');
+    const r = q.trim() ? await call('search', { q, docs: narrowed ? [...documents.values()].filter((m) => inScope(m) && passes(m, filters)).map((m) => m.id) : undefined }) : null;
+    if (r && filters.some((f) => f.key === 'page')) { r.hits = r.hits.filter((/** @type {Hit} */ h) => pagePasses(pageOf(h.id), filters)); r.total = r.hits.length; }
     if (r) { timed('search', performance.now() - t0); trail(`search, ${r.total} matching pages`); }
     if (again) continue;
     const keep = keepId && r?.hits.findIndex((/** @type {Hit} */ h) => h.id === keepId);
@@ -1220,7 +1295,7 @@ async function loadSnippets(ids) {
   const r = res;
   if (!r) return;
   const byHit = new Map(r.hits.map((h) => [h.id, h]));
-  const got = await call('snippets', { q: $('q').value, hits: ids.map((id) => ({ id, terms: byHit.get(id)?.terms || [] })) });
+  const got = await call('snippets', { q: parseFilters($('q').value).text, hits: ids.map((id) => ({ id, terms: byHit.get(id)?.terms || [] })) });
   if (r !== res) return;
   Object.assign(r.snippets, got);
   for (const o of opts) {
