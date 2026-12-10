@@ -14,14 +14,27 @@ const OPTIONS = {
   searchOptions: { tokenize: (/** @type {string} */ s) => [s], processTerm: (/** @type {string} */ t) => t },
 };
 // Bump when a release changes how text is indexed; older saved indexes are then rebuilt.
-const FORMAT = 7;
+// 8: one index per source folder (kv key "index:<source>"); 7 and older kept a single index for all of them.
+const FORMAT = 8;
+/** Source name of a document path: "name:folder/file.pdf", or '' for the first source ("folder/file.pdf"). @param {string} path */
+const srcOf = (path) => { const i = path.indexOf(':'); return i < 0 ? '' : path.slice(0, i); };
+const INDEX_KEYS = IDBKeyRange.bound('index:', 'index:\uffff');
 
 /** @param {string} s @returns {Promise<ArrayBuffer>} gzip-compressed text */
 const gzip = (s) => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
 /** @param {ArrayBuffer|Blob} b @returns {Promise<string>} */
 const gunzip = (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-let ms = new Index(OPTIONS);
-let dirty = false;
+/** One search index per source, so a big source is stored and loaded apart from a small one. @type {Map<string, any>} */
+let indexes = new Map();
+/** Sources whose index changed since it was saved. @type {Set<string>} */
+const dirty = new Set();
+/** The index of a source, created when first needed. @param {string} id */
+const indexOf = (id) => { let i = indexes.get(id); if (!i) indexes.set(id, (i = new Index(OPTIONS))); return i; };
+/** The search entries for a document's pages. @param {any} document @param {string[]} pages */
+const entries = (document, pages) => {
+  const title = `${settings.fixes[document.path]?.title || ''} ${document.title} ${document.name}`;
+  return pages.map((text, i) => ({ id: document.id * PAGE_ID + i + 1, title, section: sectionAt(document.sections, i + 1), text }));
+};
 /** @type {Map<number, number>} document id -> times opened */
 let opens = new Map();
 /** Your corrections, which always win over what was worked out from the PDF. */
@@ -32,11 +45,56 @@ const saveSettings = () => tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').
 
 /** @param {any} m document record: discard its pages from the index */
 function discard(m) {
+  const ms = indexes.get(srcOf(m.path));
+  if (!ms) return;
   for (let p = 1; p <= m.pages; p++) {
     const id = m.id * PAGE_ID + p;
     if (ms.has(id)) ms.discard(id);
   }
 }
+
+/**
+ * Builds the per-source indexes from the stored page text, for a saved index from before there was one per source.
+ * With one source its old index is simply reused (see init); this is for several.
+ * @param {any[]} docs
+ */
+async function rebuildFromText(docs) {
+  indexes = new Map();
+  for (const document of docs) {
+    const t = await texts(Array.from({ length: document.pages }, (_, i) => document.id * PAGE_ID + i + 1));
+    indexOf(srcOf(document.path)).addAll(entries(document, [...t.values()]));
+    docCache.clear();
+  }
+  for (const id of indexes.keys()) dirty.add(id);
+}
+
+/**
+ * Takes a single index that covered every source (formats 7 and older): with one source it is that source's index,
+ * with several the indexes are rebuilt from the stored text, so no document has to be read again.
+ * @param {string} json the old index @param {any[]} docs @returns {Promise<boolean>}
+ */
+async function adopt(json, docs) {
+  const ids = new Set(docs.map((d) => srcOf(d.path)));
+  if (!ids.size) return false;
+  if (ids.size === 1) indexes = new Map([[[...ids][0], Index.loadJSON(json, OPTIONS)]]);
+  else await rebuildFromText(docs);
+  for (const id of indexes.keys()) dirty.add(id);
+  await handlers.save();
+  return true;
+}
+
+/** Moves a saved index from format 7 to one per source. @returns {Promise<boolean>} false if there is nothing to move */
+async function migrateSingle() {
+  const packed = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('index'));
+  if (!packed) return false;
+  const docs = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').getAll());
+  if (!(await adopt(await gunzip(packed), docs))) return false;
+  await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('index'));
+  return true;
+}
+
+/** Number of pages searchable now. */
+const pageCount = () => [...indexes.values()].reduce((n, i) => n + i.documentCount, 0);
 
 /**
  * Page text is stored as one gzip block per document (a JSON array of its pages), so it takes a
@@ -77,14 +135,26 @@ const docCache = new Map();
 
 const handlers = {
   async init() {
-    const packed = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('index'));
     opens = new Map((await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('opens'))) || []);
     settings = { fixes: {}, typeNames: {}, ...(await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('settings'))) };
     const format = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('format'));
     await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('changelog')); // left by older releases
-    if (packed && format === FORMAT) {
-      try { ms = Index.loadJSON(await gunzip(packed), OPTIONS); return { pages: ms.documentCount, settings, format: FORMAT }; } catch { /* rebuild below */ }
-    }
+    try {
+      if (format === FORMAT) {
+        /** @type {[string, ArrayBuffer][]} */
+        const saved = [];
+        await tx(db, 'kv', 'readonly', (t) => {
+          const s = t.objectStore('kv');
+          s.getAllKeys(INDEX_KEYS).onsuccess = (e) => {
+            for (const k of /** @type {string[]} */ (/** @type {IDBRequest} */ (e.target).result)) s.get(k).onsuccess = (g) => saved.push([k.slice(6), /** @type {IDBRequest} */ (g.target).result]);
+          };
+        });
+        indexes = new Map();
+        for (const [id, packed] of saved) indexes.set(id, Index.loadJSON(await gunzip(packed), OPTIONS));
+        return { pages: pageCount(), settings, format: FORMAT };
+      }
+      if (format === 7 && (await migrateSingle())) return { pages: pageCount(), settings, format: FORMAT };
+    } catch { /* rebuild below */ }
     await handlers.reset();
     return { pages: 0, settings, format: FORMAT };
   },
@@ -101,9 +171,8 @@ const handlers = {
       s.put(packed, document.id);
       t.objectStore('documents').put(document, document.path);
     });
-    const title = `${settings.fixes[document.path]?.title || ''} ${document.title} ${document.name}`;
-    ms.addAll(pages.map((text, i) => ({ id: document.id * PAGE_ID + i + 1, title, section: sectionAt(document.sections, i + 1), text })));
-    dirty = true;
+    indexOf(srcOf(document.path)).addAll(entries(document, pages));
+    dirty.add(srcOf(document.path));
   },
 
   /** @param {{document: any}} a */
@@ -114,28 +183,35 @@ const handlers = {
       t.objectStore('pages').delete(document.id);
       t.objectStore('documents').delete(document.path);
     });
-    dirty = true;
+    dirty.add(srcOf(document.path));
   },
 
   async reset() {
-    ms = new Index(OPTIONS);
+    indexes = new Map();
     docCache.clear();
     await tx(db, ['pages', 'documents', 'kv'], 'readwrite', (t) => {
       t.objectStore('pages').clear();
       t.objectStore('documents').clear();
-      t.objectStore('kv').delete('index');
+      t.objectStore('kv').delete(INDEX_KEYS);
+      t.objectStore('kv').delete('index'); // left by older releases
     });
-    dirty = false;
+    dirty.clear();
   },
 
+  /** Saves each changed source's index on its own; a source with no documents left has its index deleted. */
   async save() {
-    if (!dirty) return;
-    dirty = false;
-    const packed = await gzip(JSON.stringify(ms));
-    await tx(db, 'kv', 'readwrite', (t) => {
-      t.objectStore('kv').put(packed, 'index');
-      t.objectStore('kv').put(FORMAT, 'format');
-    });
+    const ids = [...dirty];
+    dirty.clear();
+    for (const id of ids) {
+      const ms = indexes.get(id);
+      const packed = ms?.documentCount ? await gzip(JSON.stringify(ms)) : null;
+      if (!ms?.documentCount) indexes.delete(id);
+      await tx(db, 'kv', 'readwrite', (t) => {
+        if (packed) t.objectStore('kv').put(packed, `index:${id}`);
+        else t.objectStore('kv').delete(`index:${id}`);
+        t.objectStore('kv').put(FORMAT, 'format');
+      });
+    }
   },
 
   /**
@@ -151,7 +227,10 @@ const handlers = {
       s.getAllKeys().onsuccess = (e) => { keys = /** @type {any} */ (e.target).result; };
       s.getAll().onsuccess = (e) => { blocks = /** @type {any} */ (e.target).result; };
     });
-    const parts = [JSON.stringify({ format: FORMAT, settings: { ...settings, opens: [...opens] } }), '\n', JSON.stringify(ms), '\n', JSON.stringify(documents), '\n'];
+    const ids = [...indexes].filter(([, i]) => i.documentCount).map(([id]) => id);
+    const parts = [JSON.stringify({ format: FORMAT, indexes: ids, settings: { ...settings, opens: [...opens] } }), '\n'];
+    for (const id of ids) parts.push(JSON.stringify(indexes.get(id)), '\n');
+    parts.push(JSON.stringify(documents), '\n');
     for (let i = 0; i < keys.length; i++) parts.push(`[${keys[i]},`, await gunzip(blocks[i]), ']\n');
     return new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   },
@@ -160,11 +239,13 @@ const handlers = {
   async importBlob({ blob }) {
     const lines = (await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text()).split('\n');
     const meta = JSON.parse(lines[0]);
-    if (meta.format !== FORMAT) return null;
-    const next = Index.loadJSON(lines[1], OPTIONS);
-    const documents = JSON.parse(lines[2]);
+    if (meta.format !== FORMAT && meta.format !== 7) return null;
+    // Format 7 has one index line; format 8 has one per source, named in the first line.
+    const n = meta.format === 7 ? 1 : meta.indexes.length;
+    const next = new Map(meta.format === 7 ? [] : meta.indexes.map((/** @type {string} */ id, /** @type {number} */ k) => [id, Index.loadJSON(lines[1 + k], OPTIONS)]));
+    const documents = JSON.parse(lines[n + 1]);
     await handlers.reset();
-    for (let i = 3; i < lines.length; i += 40) {
+    for (let i = n + 2; i < lines.length; i += 40) {
       docCache.clear();
       /** @type {[number, ArrayBuffer][]} */
       const batch = [];
@@ -177,18 +258,19 @@ const handlers = {
         for (const [id, packed] of batch) t.objectStore('pages').put(packed, id);
       });
     }
-    const packedIndex = await gzip(lines[1]);
     opens = new Map(meta.settings?.opens || []);
     settings = { fixes: meta.settings?.fixes || {}, typeNames: meta.settings?.typeNames || {}, ...(meta.settings?.sources && { sources: meta.settings.sources }) };
     await tx(db, ['documents', 'kv'], 'readwrite', (t) => {
       for (const m of documents) t.objectStore('documents').put(m, m.path);
-      t.objectStore('kv').put(packedIndex, 'index');
-      t.objectStore('kv').put(FORMAT, 'format');
       t.objectStore('kv').put([...opens], 'opens');
       t.objectStore('kv').put(settings, 'settings');
     });
-    ms = next;
-    dirty = false;
+    if (meta.format === 7) await adopt(lines[1], documents);
+    else {
+      indexes = next;
+      for (const id of indexes.keys()) dirty.add(id);
+      await handlers.save();
+    }
     return documents;
   },
 
@@ -241,11 +323,13 @@ const handlers = {
     /** @type {Map<number, {id: number, score: number, slots: number, terms: Set<string>, tier: number}>} */
     const acc = new Map();
     pq.slots.forEach((slot, i) => {
-      const res = ms.search(slot, {
+      const options = {
         prefix: (/** @type {string} */ term) => i === last && typingLast && term.length >= 3,
         fuzzy: (/** @type {string} */ term) => (/\d/.test(term) ? false : term.length >= 7 ? 2 : term.length >= 5 ? 1 : false),
         boost: { title: 3, section: 2 },
-      });
+      };
+      // A page is in one source only, so the sources' results never overlap.
+      const res = [...indexes.values()].flatMap((ms) => ms.search(slot, options));
       for (const r of res) {
         let a = acc.get(r.id);
         if (!a) acc.set(r.id, (a = { id: r.id, score: 0, slots: 0, terms: new Set(), tier: 1 }));

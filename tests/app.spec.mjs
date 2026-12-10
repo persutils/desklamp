@@ -497,6 +497,74 @@ test('a read-only DeskLamp folder opens in viewer mode: searches at once, writes
   expect(errors).toEqual([]);
 });
 
+/** Rewrites the saved index as an older release kept it: one index for every source, format 7. @param {import('@playwright/test').Page} page @param {boolean} real keep the real index (one source) instead of a stand-in */
+async function saveAsFormat7(page, real) {
+  await page.evaluate(async (keep) => {
+    const db = await new Promise((resolve) => { const r = indexedDB.open('desklamp', 2); r.onsuccess = () => resolve(r.result); });
+    const kv = () => db.transaction('kv', 'readwrite').objectStore('kv');
+    const done = (r) => new Promise((resolve) => { r.onsuccess = () => resolve(r.result); });
+    const keys = await done(kv().getAllKeys());
+    const index = keep ? await done(kv().get(keys.find((k) => String(k).startsWith('index:')))) : await (async () => {
+      const gz = new Blob(['{}']).stream().pipeThrough(new CompressionStream('gzip'));
+      return new Response(gz).arrayBuffer();
+    })();
+    for (const k of keys.filter((k) => String(k).startsWith('index:'))) await done(kv().delete(k));
+    await done(kv().put(index, 'index'));
+    await done(kv().put(7, 'format'));
+    db.close();
+  }, real);
+}
+
+test('an index saved before there was one per source is reused without reading documents again', async ({ page }) => {
+  const folder = join(dir, 'Migrated');
+  writeDocuments(folder);
+  await ready(page, folder);
+  await saveAsFormat7(page, true);
+  await page.reload();
+  await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
+  expect(await page.evaluate(() => window.progress.some((p) => p.includes('Reading documents')))).toBe(false);
+  await search(page, 'hydraulic pump');
+  expect(await topHit(page)).toBe('Hydraulic Pump HP-200.pdf p1');
+  const keys = await page.evaluate(async () => {
+    const db = await new Promise((resolve) => { const r = indexedDB.open('desklamp', 2); r.onsuccess = () => resolve(r.result); });
+    return new Promise((resolve) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => resolve(r.result.filter((k) => /^(index|format)/.test(k))); });
+  });
+  expect(keys).toEqual(['format', 'index:']);
+});
+
+test('an index of several sources saved the old way is rebuilt from the stored text, not the documents', async ({ browser }) => {
+  const readable = Object.keys(DOCS).filter((n) => !n.includes('/'));
+  const b64 = (name) => readFileSync(join(dir, 'Documents', name)).toString('base64');
+  const extra = makePdf([['Gasket torque sequence', 'Tighten in a star pattern']], 'Gasket Guide').toString('base64');
+  const folders = [
+    { name: 'Documents', files: Object.fromEntries(readable.map((n) => [n, b64(n)])) },
+    { name: 'Extra', files: { 'Gasket Guide.pdf': extra } },
+  ];
+  const page = await (await browser.newContext()).newPage();
+  await page.addInitScript(fakeDataFolder, {});
+  await page.addInitScript(fakeDocumentFolders, folders);
+  await page.goto(PAGE);
+  await page.locator('#pick-data').click();
+  await page.locator('#pick').click();
+  await expect(page.locator('#count')).toContainText(`${readable.length} documents`, { timeout: 30000 });
+  await openSettings(page);
+  await page.locator('#add-folder').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
+  await expect(page.locator('#progress')).toBeEmpty();
+  await saveAsFormat7(page, false);
+  await page.evaluate(() => { window.progress = []; });
+  const reopened = await page.context().newPage();
+  await reopened.addInitScript(fakeDataFolder, {});
+  await reopened.addInitScript(fakeDocumentFolders, []);
+  await reopened.goto(PAGE); // same origin, same storage: starts with the older saved index
+  await expect(reopened.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
+  await search(reopened, 'gasket torque');
+  expect(await topHit(reopened)).toBe('Extra:Gasket Guide.pdf p1');
+  await search(reopened, '45-1120');
+  expect(await topHit(reopened)).toBe('Hydraulic Pump HP-200.pdf p2');
+});
+
 test('a viewer sees what to do when the shared index is from a different version', async ({ browser }) => {
   const old = gzipSync('{"format":1}\n').toString('base64');
   const page = await (await browser.newContext()).newPage();
