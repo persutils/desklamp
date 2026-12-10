@@ -4,8 +4,6 @@ DeskLamp searches the text inside a folder of PDF files. It runs entirely in the
 
 Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part number, and get the matching pages with a preview and the matches highlighted.
 
-> Last reviewed against release: v1.60 (update this line whenever a feature changes).
-
 ## Contents
 
 - [Features](#features)
@@ -158,7 +156,7 @@ Everything is stored in this browser on this PC:
 - The remembered folder links, so folders do not need to be picked again where the browser allows it.
 - Settings such as groups, sort order, recent searches and recently opened documents.
 
-Nothing is written into the document folders, and nothing is stored anywhere else. Reset in Settings clears all of it. When a release changes what is indexed, older saved indexes are rebuilt automatically.
+Nothing is written into the document folders, and nothing is stored anywhere else. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically.
 
 ## Privacy and offline use
 

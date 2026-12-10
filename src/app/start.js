@@ -84,7 +84,7 @@ timed('index load from this PC', loadMs);
 
 indexFormat = init.format;
 groupDefs = init.groups || [];
-settings = init.settings; // init clears saved data first if an older, incompatible release made it
+settings = init.settings; // init clears saved data first if an older, incompatible version made it
 for (const m of await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').getAll())) remember(m);
 folders = new Map(Object.entries((await kvGet('folders')) || ((await kvGet('folder')) ? { '': await kvGet('folder') } : {})));
 if (!('showDirectoryPicker' in window)) {

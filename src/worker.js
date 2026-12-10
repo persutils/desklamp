@@ -13,7 +13,7 @@ const OPTIONS = {
   processTerm: (/** @type {string} */ t) => t,
   searchOptions: { tokenize: (/** @type {string} */ s) => [s], processTerm: (/** @type {string} */ t) => t },
 };
-// Bump when a release changes how text is indexed; older saved indexes are then rebuilt.
+// Bump when an update changes how text is indexed; older saved indexes are then rebuilt.
 // 8: one index per source folder (kv key "index:<source>"); 7 and older kept a single index for all of them.
 const FORMAT = 8;
 /** Source name of a document path: "name:folder/file.pdf", or '' for the first source ("folder/file.pdf"). @param {string} path */
@@ -169,7 +169,7 @@ const handlers = {
     settings = { fixes: {}, typeNames: {}, ...(await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('settings'))) };
     groups = (await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('groups'))) || [];
     const format = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('format'));
-    await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('changelog')); // left by older releases
+    await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('changelog')); // left by older versions
     try {
       if (format === FORMAT) {
         /** @type {[string, ArrayBuffer][]} */
@@ -242,7 +242,7 @@ const handlers = {
       t.objectStore('pages').clear();
       t.objectStore('documents').clear();
       t.objectStore('kv').delete(INDEX_KEYS);
-      t.objectStore('kv').delete('index'); // left by older releases
+      t.objectStore('kv').delete('index'); // left by older versions
     });
     dirty.clear();
   },
