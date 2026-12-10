@@ -127,7 +127,7 @@ footer button:hover { background: var(--subtle-hover); }
 .wait.big { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 8px 0; padding: 12px 16px; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); color: var(--fg1); }
 .wait.big .bar { display: block; width: 100%; }
 #boot { max-width: 420px; margin: 24px auto; }
-#pv-wait { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); width: min(320px, 90%); z-index: 1; }
+#pv-wait { position: absolute; inset: 2px; z-index: 1; }
 #pv-wait[hidden] { display: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .bar.indeterminate > i { animation: none; left: 33%; } }
@@ -283,3 +283,21 @@ header { position: relative; }
 #changes-list ul { margin: 0; padding: 0; list-style: none; }
 #changes-list li { border-top: 1px solid var(--stroke2); padding: 6px 0; overflow-wrap: anywhere; }
 #changes-list small { display: block; color: var(--fg3); font-size: 12px; line-height: 16px; }
+
+/* Skeleton (Fluent 2: neutral placeholder shapes with a wave; still under reduced motion). Only for content whose layout is known. */
+:root { --sk-base: light-dark(#e8e8e8, #3a3a3a); --sk-wave: light-dark(#f7f7f7, #4f4f4f); }
+.sk { display: block; height: 12px; border-radius: var(--r-md); background-color: var(--sk-base);
+  background-image: linear-gradient(90deg, transparent 0, var(--sk-wave) 50%, transparent 100%); background-size: 200% 100%; background-repeat: no-repeat;
+  animation: sk-wave 1.6s linear infinite; }
+.sk.lg { height: 20px; }
+.sk.num { height: 28px; width: 60%; }
+.sk.w30 { width: 30%; } .sk.w50 { width: 50%; } .sk.w60 { width: 60%; } .sk.w80 { width: 80%; }
+@keyframes sk-wave { from { background-position: 200% 0; } to { background-position: -100% 0; } }
+#results-sk .group { display: grid; gap: 8px; padding: 14px 16px; }
+#results-sk .skrow { display: grid; grid-template-columns: 40px 1fr; gap: 8px; }
+#results-sk .skrow > div, .sn .sk-lines { display: grid; gap: 6px; }
+#results-sk[hidden] { display: none; }
+.sk-page { height: 100%; padding: 32px; display: grid; gap: 14px; align-content: start; background: var(--bg1); border-radius: var(--r-sm); box-shadow: var(--shadow8); }
+.sk-page .sk.block { height: 140px; margin: 12px 0; }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; background-image: none; } }
+@media (forced-colors: active) { .sk { forced-color-adjust: none; background: GrayText; opacity: .3; background-image: none; animation: none; } }

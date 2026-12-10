@@ -1179,3 +1179,23 @@ test('part numbers and groups are found from headings, with names, and filter re
   await page.locator('#q').fill('group:');
   await expect(page.locator('#filter-pop')).toContainText('Equipment');
 });
+
+test('placeholder shapes clear once content is shown and stop animating with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors = await ready(page);
+  await search(page, 'pump');
+  await expect(page.locator('#results-sk')).toBeHidden();
+  await expect(page.locator('#list')).not.toHaveAttribute('aria-busy', 'true');
+  await page.locator('#settings-open').click();
+  await expect(page.locator('#tiles-pc dd').first()).not.toHaveText('');
+  await expect(page.locator('#settings .sk')).toHaveCount(0);
+  await expect(page.locator('#tiles-pc')).not.toHaveAttribute('aria-busy', 'true');
+  const anim = await page.evaluate(() => {
+    const i = document.createElement('i');
+    i.className = 'sk';
+    document.body.append(i);
+    return getComputedStyle(i).animationName;
+  });
+  expect(anim).toBe('none');
+  expect(errors).toEqual([]);
+});

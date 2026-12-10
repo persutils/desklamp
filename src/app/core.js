@@ -166,3 +166,18 @@ const kvGet = (/** @type {string} */ k) => tx(db, 'kv', 'readonly', (t) => t.obj
 const kvPut = (/** @type {string} */ k, /** @type {any} */ v) => tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').put(v, k)).catch(() => {});
 /** @param {Folder|null} d @param {'read'|'readwrite'} mode */
 const granted = async (d, mode) => !!d && (await d.queryPermission({ mode })) === 'granted';
+
+/** Placeholder shapes for content that is still loading. @param {...string} classes one entry per line, e.g. "w60 lg" */
+function skLines(...classes) {
+  return classes.map((c) => { const i = document.createElement('i'); i.className = `sk ${c}`.trim(); return i; });
+}
+/** Shows placeholder tiles in a statistics list. @param {string} id @param {number} n */
+function skeletonTiles(id, n) {
+  $(id).replaceChildren(...Array.from({ length: n }, () => {
+    const box = document.createElement('div'), dd = document.createElement('dd');
+    dd.append(...skLines('num'));
+    box.append(document.createElement('dt'), dd);
+    return box;
+  }));
+  $(id).setAttribute('aria-busy', 'true');
+}
