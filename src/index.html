@@ -39,6 +39,7 @@
     </ol>
   </section>
   <section id="list" aria-label="Results">
+    <div id="boot" class="wait big" role="status"><span>Loading the index…</span><div class="bar indeterminate" aria-hidden="true"><i></i></div></div>
     <div id="start" hidden></div>
     <div id="filters" aria-label="Search filters"></div>
     <div id="sortbar" hidden><label>Sort by <select id="sort"><option value="best">Best match</option><option value="newest">Newest</option><option value="name">Name</option></select></label></div>
@@ -49,12 +50,13 @@
   </section>
   <section id="preview" aria-label="Page preview">
     <div id="pv-head"></div>
-    <div id="pv-body"><canvas id="pv-canvas" hidden></canvas><canvas id="pv-marks" hidden></canvas></div>
+    <div id="pv-body"><div id="pv-wait" class="wait big" role="status" hidden><span>Loading the page…</span><div class="bar indeterminate" aria-hidden="true"><i></i></div></div><canvas id="pv-canvas" hidden></canvas><canvas id="pv-marks" hidden></canvas></div>
   </section>
 </main>
 <footer>
   <span id="count" role="status" aria-live="polite"></span>
-  <span id="progress"></span>
+  <span id="wait" hidden><span id="progress"></span><span id="bar" class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></span></span>
+  <span id="wait-live" class="sr" role="status" aria-live="polite"></span>
   <span class="grow"></span>
   <button id="settings-open" aria-keyshortcuts="Control+Comma" title="Settings and statistics (Ctrl+,)">Settings<span id="settings-flag" hidden> · folder access needed</span></button>
 </footer>
@@ -67,7 +69,13 @@
     <section aria-labelledby="s-lib">
       <h2 id="s-lib">Library</h2>
       <dl class="tiles" id="tiles-lib"></dl>
+      <div id="settings-waits"></div>
       <p id="reading-note" class="hint" role="status"></p>
+      <details id="changes" hidden>
+        <summary id="s-changes">Files found by the last check (<span id="changes-count">0</span>)</summary>
+        <p id="changes-when" class="hint"></p>
+        <div id="changes-list" tabindex="0" role="region" aria-labelledby="s-changes"></div>
+      </details>
       <div class="row">
         <button id="reindex">Reindex new and changed documents</button>
         <button id="rebuild">Rebuild from scratch</button>

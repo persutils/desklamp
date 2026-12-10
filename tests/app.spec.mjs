@@ -141,6 +141,22 @@ test('every test search finds the expected page first', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('reading shows a progress bar with a count, a percentage and an accessible value, then clears', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.bars = [];
+    new MutationObserver(() => {
+      const b = document.querySelector('#bar');
+      if (b && !b.hidden && b.getAttribute('aria-valuenow') !== null) window.bars.push({ now: b.getAttribute('aria-valuenow'), label: b.getAttribute('aria-label') });
+    }).observe(document, { subtree: true, attributes: true, childList: true, characterData: true });
+  });
+  await ready(page);
+  const bars = await page.evaluate(() => window.bars);
+  expect(bars.length).toBeGreaterThan(0);
+  expect(bars.every((b) => /^Reading documents: \d+ of \d+ \(\d+%\)/.test(b.label) && Number(b.now) >= 0 && Number(b.now) <= 100)).toBe(true);
+  await expect(page.locator('#boot')).toHaveCount(0);
+  await expect(page.locator('#wait')).toBeHidden();
+});
+
 test('running headers and footers are not indexed, but real content is', async ({ page }) => {
   await ready(page);
   for (const q of ['uncontrolled when printed', 'property of example corporation']) {
@@ -262,8 +278,10 @@ test('search can be limited to one folder, and the location breadcrumb sets it',
   await expect(page.locator('#results .group').first()).toBeVisible();
   await page.locator('#scope').click();
   await page.locator('#scope-pop button.item').nth(1).click();
+  await search(page, 'harness');
   await page.locator('#scope-pop button.item', { hasText: /^sub/ }).click();
   await expect(page.locator('#scope-name')).toHaveText('sub');
+  await search(page, 'check');
   await expect(page.locator('#empty')).toHaveText('No results for “check” in sub.');
   await page.keyboard.press('Escape');
   await expect(page.locator('#scope-pop')).toBeHidden();
@@ -286,7 +304,7 @@ test('recent searches and opened documents are offered again, and can be cleared
   await page.locator('#q').press('Enter');
   await page.locator('#q').fill('');
   await expect(page.locator('#results')).toHaveAttribute('data-q', '');
-  await expect(page.locator('#start h2')).toHaveText(['Recently opened', 'Recent searches']);
+  await expect(page.locator('#start h2')).toHaveText(['Recently openedClear', 'Recent searchesClear']);
   await expect(page.locator('#start .doc')).toHaveCount(1);
   await page.locator('#q').focus();
   await expect(page.locator('#recent-pop .term')).toHaveText(['MS28775-228']);
@@ -296,6 +314,50 @@ test('recent searches and opened documents are offered again, and can be cleared
   await page.locator('#q').fill('');
   await page.locator('#recent-pop .rm').click();
   await expect(page.locator('#start .chip')).toHaveCount(0);
+});
+
+test('each recent list on the start screen is cleared on its own', async ({ page }) => {
+  await ready(page);
+  await search(page, 'MS28775-228');
+  await page.locator('#q').press('Enter');
+  await page.getByRole('button', { name: 'Pin', exact: true }).click();
+  await page.locator('#q').fill('');
+  await expect(page.locator('#start h2')).toHaveText(['PinnedClear', 'Recent searchesClear']);
+  await page.getByRole('button', { name: 'Clear recent searches' }).click();
+  await expect(page.locator('#start h2')).toHaveText(['PinnedClear']);
+  await expect(page.locator('#start .doc')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear pinned' }).click();
+  await expect(page.locator('#start h2')).toHaveText(['Recently openedClear']);
+  await page.getByRole('button', { name: 'Clear recently opened' }).click();
+  await expect(page.locator('#start')).toBeHidden();
+});
+
+test('the search in counts follow the search words, and folders without matches are left out', async ({ page }) => {
+  await ready(page);
+  await page.locator('#scope').click();
+  await page.locator('#scope-pop button.item').nth(1).click();
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toBeVisible();
+  await search(page, 'harness');
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toContainText('1');
+  await search(page, 'zzzzqqqq');
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toHaveCount(0);
+  await search(page, 'harness');
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toBeVisible();
+  await page.locator('#q').fill('');
+  await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toBeVisible();
+});
+
+test('the filter and search in menus open under their own buttons, without scrolling sideways', async ({ page }) => {
+  await ready(page);
+  for (const [button, pop] of [['#addfilter', '#filter-pop'], ['#scope', '#scope-pop']]) {
+    await page.locator(button).click();
+    const [b, p] = await Promise.all([page.locator(button).boundingBox(), page.locator(pop).boundingBox()]);
+    // Left edges line up, unless that would push the menu past the window edge.
+    expect((p?.x ?? 0) <= (b?.x ?? 0) + 2 && (p?.x ?? 0) + (p?.width ?? 0) <= 1280).toBe(true);
+    expect((p?.y ?? 0) >= (b?.y ?? 0) + (b?.height ?? 0)).toBe(true);
+    expect(await page.locator(pop).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+  }
 });
 
 test('Ctrl+K jumps to the search box, and an empty search suggests what to try', async ({ page }) => {
@@ -319,7 +381,7 @@ test('a document can be pinned to the start screen, and its reference copied', a
   await expect(page.getByRole('button', { name: 'Unpin' })).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#q').fill('');
   await expect(page.locator('#results')).toHaveAttribute('data-q', '');
-  await expect(page.locator('#start h2').first()).toHaveText('Pinned');
+  await expect(page.locator('#start h2').first()).toHaveText('PinnedClear');
   await expect(page.locator('#start .doc')).toHaveCount(1);
 });
 
@@ -461,7 +523,7 @@ test('remembers the index after reopening, and re-reads only changed documents',
   writeFileSync(join(folder, 'New Document.pdf'), makePdf([['Brake caliper rebuild']], 'Brakes'));
   await page.keyboard.press('Escape');
   await page.locator('#recheck').setInputFiles(folder);
-  await expect.poll(() => page.evaluate(() => window.progress.includes('Reading documents: 2 of 2'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await expect(page.locator('#progress')).toBeEmpty();
   await expect(page.locator('#count')).toContainText(`${READABLE} documents, `);
   await search(page, '88-4400');
@@ -935,7 +997,16 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   }, [seal]);
   await page.locator('#folders-list li').getByRole('button', { name: /^Check for changes/ }).click();
   await expect(page.locator('#reading-note')).toContainText('1 new, 1 changed, 1 removed');
-  expect(await page.evaluate(() => window.progress.includes('Reading documents: 2 of 2'))).toBe(true);
+  await page.locator('#changes summary').click();
+  const list = page.locator('#changes-list');
+  await expect(list).toContainText('Changed (1)');
+  await expect(list).toContainText('Gasket Guide.pdf');
+  await expect(list).toContainText('Text unchanged');
+  await expect(list).toContainText('New (1)');
+  await expect(list).toContainText('Seal Guide.pdf');
+  await expect(list).toContainText('Removed (1)');
+  await expect(list).toContainText('Landing Gear.pdf');
+  expect(await page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await page.keyboard.press('Escape');
   await search(page, 'orange lubricant');
   expect(await topHit(page)).toBe('Seal Guide.pdf p1');
@@ -947,7 +1018,7 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   await page.locator('#rebuild').click();
   await expect(page.locator('#rebuild')).toHaveText('Read every document again?');
   await page.locator('#rebuild').click();
-  await expect.poll(() => page.evaluate(() => window.progress.some((t) => /^Reading documents: \d+ of (\d+)$/.test(t ?? '') && Number(t.split(' of ')[1]) === Object.keys(window.docs).length))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.progress.some((t) => /^Reading documents: \d+ of (\d+) \(/.test(t ?? '') && Number(t.split(' of ')[1].split(' ')[0]) === Object.keys(window.docs).length))).toBe(true);
   await expect(page.locator('#progress')).toBeEmpty();
   expect(errors).toEqual([]);
 });
@@ -1013,7 +1084,7 @@ test('a folder that contains an existing source merges it without reading its do
   await expect(page.locator('#folders-list > li')).toHaveCount(1);
   await expect(page.locator('#folders-list > li')).toContainText('Merged from 1 folder');
   await expect(page.locator('#sources-plan')).toBeHidden();
-  await expect.poll(() => page.evaluate(() => window.progress.includes('Reading documents: 2 of 2'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await expect(page.locator('#progress')).toBeEmpty();
   await page.keyboard.press('Escape');
   await expect(page.locator('#count')).toContainText(`${readable.length + 2} documents`);
