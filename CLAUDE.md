@@ -9,6 +9,7 @@ Offline document search that runs entirely in the browser (Edge), shipped as one
 - `npm run build`: writes `dist/DeskLamp.html` and the hosted site in `dist/site/`
 - `npm test`: Playwright against the built `dist/DeskLamp.html`, so build first. Set `CHROME_PATH` to use an installed Chromium instead of `npx playwright install chromium`.
 - The Check workflow runs exactly these (check, build, test) on every pull request. A PR is done only when Check passes.
+- A pull request that changes `src/` or `public/` must also update `README.md` (the matching feature section, and the file table for a new file), or carry the `no-readme` label when nothing the README describes changed. The readme job in Check fails otherwise.
 
 ## How the code fits together
 
