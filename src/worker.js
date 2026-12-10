@@ -38,7 +38,7 @@ const entries = (document, pages) => {
 /** @type {Map<number, number>} document id -> times opened */
 let opens = new Map();
 /** Your corrections, which always win over what was worked out from the PDF. */
-/** sources: names of the documents folders (see the page), shared so every PC lists the same ones. */
+/** sources: names of the documents folders (see the page). */
 /** @type {{fixes: Record<string, {title?: string, rev?: string, type?: string}>, typeNames: Record<string, string>, sources?: string[], exclude?: Record<string, string[]>, merged?: Record<string, string[]>}} */
 let settings = { fixes: {}, typeNames: {} };
 const saveSettings = () => tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').put(settings, 'settings'));
@@ -261,66 +261,6 @@ const handlers = {
         t.objectStore('kv').put(FORMAT, 'format');
       });
     }
-  },
-
-  /**
-   * Everything another PC needs, as one gzip file: settings, the index, documents and page text.
-   * One JSON value per line (text inside JSON never holds a raw line break); a document's pages are one line: [document id, [page texts]].
-   */
-  async exportBlob() {
-    const documents = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').getAll());
-    /** @type {any[]} */ let keys = [];
-    /** @type {ArrayBuffer[]} */ let blocks = [];
-    await tx(db, 'pages', 'readonly', (t) => {
-      const s = t.objectStore('pages');
-      s.getAllKeys().onsuccess = (e) => { keys = /** @type {any} */ (e.target).result; };
-      s.getAll().onsuccess = (e) => { blocks = /** @type {any} */ (e.target).result; };
-    });
-    const ids = [...indexes].filter(([, i]) => i.documentCount).map(([id]) => id);
-    const parts = [JSON.stringify({ format: FORMAT, indexes: ids, settings: { ...settings, opens: [...opens] } }), '\n'];
-    for (const id of ids) parts.push(JSON.stringify(indexes.get(id)), '\n');
-    parts.push(JSON.stringify(documents), '\n');
-    for (let i = 0; i < keys.length; i++) parts.push(`[${keys[i]},`, await gunzip(blocks[i]), ']\n');
-    return new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).blob();
-  },
-
-  /** Replaces this PC's index with one saved by exportBlob. Returns the documents, or null if unusable. @param {{blob: Blob}} a */
-  async importBlob({ blob }) {
-    const lines = (await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text()).split('\n');
-    const meta = JSON.parse(lines[0]);
-    if (meta.format !== FORMAT && meta.format !== 7) return null;
-    // Format 7 has one index line; format 8 has one per source, named in the first line.
-    const n = meta.format === 7 ? 1 : meta.indexes.length;
-    const next = new Map(meta.format === 7 ? [] : meta.indexes.map((/** @type {string} */ id, /** @type {number} */ k) => [id, Index.loadJSON(lines[1 + k], OPTIONS)]));
-    const documents = JSON.parse(lines[n + 1]);
-    await handlers.reset();
-    for (let i = n + 2; i < lines.length; i += 40) {
-      docCache.clear();
-      /** @type {[number, ArrayBuffer][]} */
-      const batch = [];
-      for (const line of lines.slice(i, i + 40)) {
-        if (!line) continue;
-        const sep = line.indexOf(',');
-        batch.push([Number(line.slice(1, sep)), await gzip(line.slice(sep + 1, -1))]);
-      }
-      await tx(db, 'pages', 'readwrite', (t) => {
-        for (const [id, packed] of batch) t.objectStore('pages').put(packed, id);
-      });
-    }
-    opens = new Map(meta.settings?.opens || []);
-    settings = { fixes: meta.settings?.fixes || {}, typeNames: meta.settings?.typeNames || {}, ...(meta.settings?.sources && { sources: meta.settings.sources }), ...(meta.settings?.exclude && { exclude: meta.settings.exclude }), ...(meta.settings?.merged && { merged: meta.settings.merged }) };
-    await tx(db, ['documents', 'kv'], 'readwrite', (t) => {
-      for (const m of documents) t.objectStore('documents').put(m, m.path);
-      t.objectStore('kv').put([...opens], 'opens');
-      t.objectStore('kv').put(settings, 'settings');
-    });
-    if (meta.format === 7) await adopt(lines[1], documents);
-    else {
-      indexes = next;
-      for (const id of indexes.keys()) dirty.add(id);
-      await handlers.save();
-    }
-    return documents;
   },
 
   /**
