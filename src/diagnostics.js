@@ -473,9 +473,8 @@ async function runAuto() {
 $('copy').onclick = async () => {
   const clip = N.clipboard;
   try {
-    await clip.writeText('');
-    set('clip', 'yes', 'Copy worked from a button press; reading back needs a separate permission.');
     await clip.writeText(report());
+    set('clip', 'yes', 'Copy worked from a button press; reading back needs a separate permission.');
     live('Results copied.');
   } catch (e) {
     set('clip', 'partial', `Copy was blocked (${/** @type {any} */ (e)?.name}). Select the results text instead.`);

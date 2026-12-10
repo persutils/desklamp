@@ -35,7 +35,8 @@ test('feature check page runs, reports every row and copies text without names',
   const noted = await page.locator('tbody tr', { hasText: 'Needs manifest' }).count();
   expect(noted).toBeGreaterThan(2); // protocol handler, shortcuts, file handling etc. are not declared yet
   await page.getByRole('button', { name: 'Copy results' }).click();
-  const text = await page.evaluate(() => navigator.clipboard.readText());
+  await expect(page.locator('#live')).toHaveText('Results copied.');
+  const text = await page.locator('#out').inputValue();
   expect(text).toMatch(/^DeskLamp feature check/);
   expect(text).toContain('[Files and folders]');
   expect(text).not.toMatch(/[A-Za-z]:\\|\/Users\/|\/home\//);
