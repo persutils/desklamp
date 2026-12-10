@@ -594,6 +594,28 @@ test('remembers the index after reopening, and re-reads only changed documents',
   await expect(page.locator('.group[data-path="Landing Gear.pdf"]')).toHaveCount(0);
 });
 
+test('a documents folder is checked again by itself when the browser reports a change, and not for other files', async ({ page }) => {
+  const folder = join(dir, 'Watched');
+  writeDocuments(folder);
+  await page.addInitScript(() => {
+    window.watchCallbacks = [];
+    window.FileSystemObserver = class { constructor(cb) { window.watchCallbacks.push(cb); } async observe() {} disconnect() {} };
+  });
+  const errors = await ready(page, folder);
+  expect(await page.evaluate(() => window.watchCallbacks.length)).toBe(1);
+  const report = (type, name) => page.evaluate(([t, n]) => window.watchCallbacks.forEach((cb) => cb([{ type: t, relativePathComponents: [n], changedHandle: { kind: 'file', name: n } }])), [type, name]);
+  writeFileSync(join(folder, 'New Document.pdf'), makePdf([['Brake caliper rebuild']], 'Brakes'));
+  await changeOnDisk(page, folder);
+  await report('appeared', 'notes.txt'); // not a document: nothing is checked
+  await page.waitForTimeout(4500);
+  await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
+  await report('appeared', 'New Document.pdf');
+  await expect(page.locator('#count')).toContainText(`${READABLE + 1} documents`, { timeout: 30000 });
+  await search(page, 'caliper');
+  expect(await topHit(page)).toContain('New Document.pdf');
+  expect(errors).toEqual([]);
+});
+
 /** A stand-in documents folder in memory. @param {{name: string, files: Record<string, string>}[]} folders base64 PDFs by name */
 function fakeDocumentFolders(folders) {
   const make = ({ name, files }) => {
