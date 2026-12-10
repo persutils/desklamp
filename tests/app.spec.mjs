@@ -184,6 +184,30 @@ test('a background refresh of Settings leaves a folder control that is being use
   expect(errors).toEqual([]);
 });
 
+test('the progress bar in Settings keeps filling while documents are read, and is not rebuilt', async ({ page }) => {
+  const errors = await ready(page);
+  await openSettings(page);
+  // Slow each document down so the read lasts several refreshes of Settings.
+  await page.evaluate(() => {
+    const read = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function () { await new Promise((r) => setTimeout(r, 300)); return read.call(this); };
+  });
+  await page.locator('#rebuild').click();
+  await page.locator('#rebuild').click();
+  const bar = page.locator('#settings-waits .bar').first();
+  await expect(bar).toBeVisible();
+  await bar.evaluate((el) => {
+    /** @type {any} */ (el).dataset.mark = '1';
+    /** @type {any} */ (window).barValues = [];
+    new MutationObserver(() => /** @type {any} */ (window).barValues.push(Number(el.getAttribute('aria-valuenow')))).observe(el, { attributes: true, attributeFilter: ['aria-valuenow'] });
+  });
+  await expect(page.locator('#progress')).toBeEmpty({ timeout: 30000 });
+  const seen = await page.evaluate(() => /** @type {any} */ (window).barValues);
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  expect(errors).toEqual([]);
+});
+
 /** @param {import('@playwright/test').Page} page @param {string} q */
 async function search(page, q) {
   await page.locator('#q').fill(q);

@@ -2257,18 +2257,30 @@ function showWaits() {
   }
   scheduleSettings();
 }
+/** The rows in Settings, by wait key. A row is kept and updated, not rebuilt, so its bar fills on instead of restarting. @type {Map<string, {row: HTMLElement, text: HTMLElement, bar: HTMLElement}>} */
+const waitRows = new Map();
 /** The waits in Settings, each with its own bar. */
 function renderWaits() {
-  $('settings-waits').replaceChildren(...shownWaits().map((w) => {
-    const row = document.createElement('div');
-    row.className = 'wait big';
-    const t = document.createElement('span');
-    t.textContent = w.text;
-    const bar = barEl();
-    paintBar(bar, w);
-    row.append(t, bar);
-    return row;
-  }));
+  const shown = new Set(shownWaits());
+  const rows = [];
+  for (const [key, w] of waits) {
+    if (!shown.has(w)) continue;
+    let r = waitRows.get(key);
+    if (!r) {
+      const row = document.createElement('div');
+      row.className = 'wait big';
+      const text = document.createElement('span');
+      const bar = barEl();
+      row.append(text, bar);
+      waitRows.set(key, (r = { row, text, bar }));
+    }
+    r.text.textContent = w.text;
+    paintBar(r.bar, w);
+    rows.push(r.row);
+  }
+  for (const key of [...waitRows.keys()]) if (!waits.has(key) || !shown.has(/** @type {Wait} */ (waits.get(key)))) waitRows.delete(key);
+  const box = $('settings-waits');
+  if (rows.length !== box.children.length || rows.some((r, i) => box.children[i] !== r)) box.replaceChildren(...rows);
 }
 
 // ---- Status line ----
