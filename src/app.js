@@ -74,9 +74,14 @@ let gen = 0; // bumped by Rebuild so older reading stops
 /** @type {{done: number, total: number, bytes: number, totalBytes: number, start: number}|null} */
 let reading = null;
 /** @type {Results|null} */ let res = null;
-/** @type {{el: HTMLElement, hit?: Hit, more?: number}[]} */ let opts = [];
+/** @type {{el: HTMLElement, hit?: Hit, more?: number, copies?: string}[]} */ let opts = [];
 let selected = 0;
 /** @type {Set<number>} */ const expanded = new Set();
+/** Document numbers whose other copies are shown. @type {Set<string>} */ const copies = new Set();
+/** Pages shown for a document before "Show more". */
+const PAGES_SHOWN = 2;
+/** What copies of one document share: the file name without its extension. @param {Doc} m */
+const copyKey = (m) => m.name.replace(/\.pdf$/i, '').toLowerCase();
 let typeFilter = '*';
 
 // A source is one documents folder. Its name is shared between PCs; the folder itself is chosen on each PC.
@@ -972,7 +977,7 @@ async function runSearch(keepId = 0) {
     if (again) continue;
     const keep = keepId && r?.hits.findIndex((/** @type {Hit} */ h) => h.id === keepId);
     res = r;
-    if (!keepId) expanded.clear();
+    if (!keepId) { expanded.clear(); copies.clear(); }
     render(keep && keep > 0 ? keepId : 0);
   } while (again);
   busy = false;
@@ -1024,17 +1029,23 @@ function optEl(h) {
   el.className = 'opt';
   el.setAttribute('role', 'option');
   el.id = `r${h.id}`;
-  const pg = document.createElement('div');
-  pg.className = 'pg';
-  const m = byId.get(documentOf(h.id));
   const n = pageOf(h.id);
+  const m = byId.get(documentOf(h.id));
   const printed = m?.printed?.[n - 1];
-  const section = sectionAt(m?.sections, n) && `${m?.detected ? '≈ ' : ''}${sectionAt(m?.sections, n)}`;
-  pg.textContent = [`Page ${n}${printed ? ` (printed ${printed})` : ''}`, section, mixedTiers() ? ['', 'some words', 'all words', 'exact phrase'][h.tier] : ''].filter(Boolean).join(' · ');
+  const pg = document.createElement('span');
+  pg.className = 'p';
+  pg.textContent = `p. ${n}`;
+  if (printed && parseInt(printed, 10) !== n) pg.title = `Printed page ${printed}`, pg.textContent += ` (${printed})`;
+  const sec = sectionAt(m?.sections, n);
+  const section = `${sec ? `${m?.detected ? '≈ ' : ''}${sec}` : ''}${h.tier < (res?.hits[0]?.tier ?? 0) ? `${sec ? ' · ' : ''}${['', 'some words', 'all words'][h.tier]}` : ''}`;
+  const sc = document.createElement('span');
+  sc.className = 's';
+  sc.textContent = section;
+  sc.title = section;
   const sn = document.createElement('div');
   sn.className = 'sn';
   fillSnippet(sn, res?.snippets[h.id]);
-  el.append(pg, sn);
+  el.append(pg, ...(section ? [sc] : []), sn);
   const i = opts.length;
   opts.push({ el, hit: h });
   el.onclick = () => { askNext(); select(i); $('q').focus(); };
@@ -1055,18 +1066,27 @@ function groupEl(m, label) {
     l.textContent = label;
     g.append(l);
   }
+  const head = document.createElement('div');
+  head.className = 'gh';
+  head.setAttribute('aria-hidden', 'true'); // the group's aria-label carries the same text; a listbox may only hold options
   const h2 = document.createElement('h2');
-  h2.setAttribute('aria-hidden', 'true'); // the group's aria-label carries the same text; a listbox may only hold options
   h2.textContent = m ? display(m) : 'Document';
+  head.append(h2);
+  const rev = m && revOf(m);
+  if (rev) head.append(Object.assign(document.createElement('span'), { className: 'rev', textContent: `Rev ${rev}` }));
+  const spoken = [h2.textContent, rev && `Rev ${rev}`].filter(Boolean).join(', ');
+  g.append(head);
   if (m) {
     g.dataset.path = m.path;
-    const s = document.createElement('small');
-    const type = typeOf(m), rev = revOf(m);
-    s.textContent = `  ${[shownPath(m.path).replace(/\.pdf$/i, ''), type && typeName(type), rev && `Rev ${rev}`].filter(Boolean).join(' · ')}`;
-    h2.append(s);
+    const loc = shownPath(m.path).replace(/\.pdf$/i, '');
+    const l = document.createElement('div');
+    l.className = 'loc';
+    l.setAttribute('aria-hidden', 'true');
+    l.textContent = loc;
+    l.title = locationOf(m.path).join(' › ');
+    g.append(l);
   }
-  g.append(h2);
-  g.setAttribute('aria-label', h2.textContent || '');
+  g.setAttribute('aria-label', [spoken, m && shownPath(m.path).replace(/\.pdf$/i, '')].filter(Boolean).join(', '));
   return g;
 }
 
@@ -1094,30 +1114,69 @@ function render(keepId = 0) {
   box.append(tg);
   /** @type {number[]} */
   const need = res.snippets[top.id] ? [] : [top.id];
-  let shown = 0;
-  for (const [mid, hs] of groups) {
-    const rest = hs.filter((h) => h !== top);
-    if (!rest.length) continue;
-    if (++shown > 40) break;
+  // Copies of one document (same file name in another folder or revision) are folded under the first one found.
+  /** @type {Map<string, number[]>} */
+  const byKey = new Map([[copyKey(byId.get(documentOf(top.id)) || /** @type {Doc} */ ({ name: '' })), [documentOf(top.id)]]]);
+  for (const mid of groups.keys()) {
+    const k = copyKey(byId.get(mid) || /** @type {Doc} */ ({ name: '' }));
+    const list = byKey.get(k);
+    if (!list) byKey.set(k, [mid]); else if (!list.includes(mid)) list.push(mid);
+  }
+  /** @param {number} mid @param {Hit[]} rest @param {HTMLElement} g */
+  const addPages = (mid, rest, g) => {
     const all = expanded.has(mid);
-    const g = groupEl(byId.get(mid));
-    for (const h of all ? rest : rest.slice(0, 3)) {
+    for (const h of all ? rest : rest.slice(0, PAGES_SHOWN)) {
       g.append(optEl(h));
-      if (!res.snippets[h.id]) need.push(h.id);
+      if (!res?.snippets[h.id]) need.push(h.id);
     }
-    if (rest.length > 3 && !all) {
+    if (rest.length > PAGES_SHOWN && !all) {
       const more = document.createElement('div');
       more.className = 'opt more';
       more.setAttribute('role', 'option');
       more.id = `m${mid}`;
-      more.textContent = `Show all ${rest.length} pages`;
+      more.textContent = `Show ${rest.length - PAGES_SHOWN} more pages`;
       const i = opts.length;
       opts.push({ el: more, more: mid });
       more.onclick = () => { select(i); expand(mid); $('q').focus(); };
       g.append(more);
     }
+  };
+  /** The line under a document that names its other copies. @param {string} key @param {HTMLElement} g */
+  const addCopies = (key, g) => {
+    const others = (byKey.get(key) || []).slice(1);
+    if (!others.length || copies.has(key)) return;
+    const el = document.createElement('div');
+    el.className = 'opt also';
+    el.setAttribute('role', 'option');
+    el.id = `c${others[0]}`;
+    const where = others.map((o) => {
+      const d = byId.get(o);
+      return d ? [locationOf(d.path).slice(0, -1).join(' › '), revOf(d) && `Rev ${revOf(d)}`].filter(Boolean).join(' · ') : '';
+    }).join('; ');
+    const pages = others.reduce((n, o) => n + (groups.get(o)?.length || 0), 0);
+    el.textContent = `Also in ${where} (${pages} matching page${pages === 1 ? '' : 's'})`;
+    const i = opts.length;
+    opts.push({ el, copies: key });
+    el.onclick = () => { select(i); showCopies(key); $('q').focus(); };
+    g.append(el);
+  };
+  const topKey = copyKey(byId.get(documentOf(top.id)) || /** @type {Doc} */ ({ name: '' }));
+  let topLine = true;
+  let shown = 0;
+  for (const [mid, hs] of groups) {
+    const d = byId.get(mid);
+    const key = d ? copyKey(d) : '';
+    const list = byKey.get(key) || [mid];
+    if (list[0] !== mid && !copies.has(key)) continue; // a copy, folded under the first
+    const rest = hs.filter((h) => h !== top);
+    if (!rest.length) continue;
+    if (++shown > 40) break;
+    const g = groupEl(d);
+    addPages(mid, rest, g);
+    if (list[0] === mid) { addCopies(key, g); if (key === topKey) topLine = false; }
     box.append(g);
   }
+  if (topLine && byKey.get(topKey)) addCopies(topKey, tg);
   if (need.length) loadSnippets(need);
   const k = keepId ? opts.findIndex((o) => o.hit?.id === keepId) : -1;
   select(k >= 0 ? k : 0, k >= 0);
@@ -1168,13 +1227,19 @@ async function loadSnippets(ids) {
   }
 }
 
+/** @param {string} key */
+function showCopies(key) {
+  copies.add(key);
+  render(opts[selected]?.hit?.id || 0);
+}
+
 /** @param {number} mid */
 function expand(mid) {
   expanded.add(mid);
   render(opts[selected]?.hit?.id || 0);
-  // Move to the first page that was hidden (the 4th in the group; the Top Hit card comes first).
+  // Move to the first page that was hidden (the 3rd in the group; the Top Hit card comes first).
   const inGroup = opts.map((o, i) => (i > 0 && o.hit && documentOf(o.hit.id) === mid ? i : -1)).filter((i) => i >= 0);
-  if (inGroup[3] !== undefined) select(inGroup[3]);
+  if (inGroup[PAGES_SHOWN] !== undefined) select(inGroup[PAGES_SHOWN]);
 }
 
 /** @param {number} i @param {boolean} [quiet] keep the preview if the same page */
@@ -1923,6 +1988,7 @@ $('q').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
     e.preventDefault();
     rememberSearch();
     if (o?.more) expand(o.more);
+    else if (o?.copies) showCopies(o.copies);
     else if (o?.hit) openHit(o.hit);
   } else if (e.key === 'Escape') {
     e.preventDefault();
