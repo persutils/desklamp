@@ -340,6 +340,20 @@ test('steps through the matching pages of a document with a counter', async ({ p
   await expect(status).toHaveText(`Match 4 of ${total}`);
 });
 
+test('results can be sorted by name or by newest', async ({ page }) => {
+  await ready(page);
+  await expect(page.locator('#sortbar')).toBeHidden();
+  await search(page, 'check');
+  await expect(page.locator('#sortbar')).toBeVisible();
+  const order = async () => page.locator('#results .group').evaluateAll((gs) => gs.map((g) => g.dataset.path));
+  await page.locator('#sort').selectOption('name');
+  const names = await page.locator('#results .group h2').evaluateAll((hs) => hs.map((h) => h.firstChild.textContent.trim()));
+  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })));
+  await page.locator('#sort').selectOption('best');
+  await expect(page.locator('#results .top > .label')).toHaveText('Top Hit');
+  expect((await order()).length).toBeGreaterThan(1);
+});
+
 test('preview draws the page and highlights the words', async ({ page }) => {
   await ready(page);
   await search(page, 'MS28775-228');
