@@ -31,10 +31,10 @@ let indexFormat = 0; // version of the saved index layout
 /**
  * Your corrections (by file path) and plain names for document types, shared with other PCs.
  * sources: names of the documents folders, shared so every PC lists the same ones (see Folders below).
- * @type {{fixes: Record<string, {title?: string, rev?: string, type?: string}>, typeNames: Record<string, string>, sources?: string[]}}
+ * exclude: subfolders left out of a source, as paths ending in "/" inside it. merged: folders that were folded into a source, same form.
+ * @type {{fixes: Record<string, {title?: string, rev?: string, type?: string}>, typeNames: Record<string, string>, sources?: string[], exclude?: Record<string, string[]>, merged?: Record<string, string[]>}}
  */
 let settings = { fixes: {}, typeNames: {} };
-/** @typedef {typeof settings & {sources?: string[]}} Settings */
 const fixOf = (/** @type {Doc} */ m) => settings.fixes[m.path] || {};
 /** A document's friendly name: your name for it, else the heading on its first page, else its file name. */
 const display = (/** @type {Doc} */ m) => fixOf(m).title || m.title || m.name.replace(/\.pdf$/i, '');
@@ -92,6 +92,8 @@ const shownPath = (path) => { const id = sourceOf(path); return id ? `${id} › 
 const remember = (/** @type {Doc} */ m) => { documents.set(m.path, m); byId.set(m.id, m); nextId = Math.max(nextId, m.id + 1); };
 
 // ---- Folder ----
+/** Whether a path inside a source is in a subfolder left out of it. @param {string} id @param {string} rel */
+const isLeftOut = (id, rel) => !!settings.exclude?.[id]?.some((p) => rel.startsWith(p));
 /** @param {FileSystemDirectoryHandle} dir @param {string} path @param {Entry[]} out @returns {Promise<Entry[]>} */
 async function listFolder(dir, path = '', out = []) {
   for await (const h of /** @type {any} */ (dir).values()) {
@@ -315,7 +317,9 @@ async function connect(only) {
     if (!d || !(await granted(d, 'read'))) continue;
     any = true;
     $('progress').textContent = 'Checking for new or changed documents…';
-    const f = await sync(await listFolder(d).then((l) => l.map((e) => ({ ...e, path: inSource(id, e.path) }))), [id]);
+    const all = await listFolder(d);
+    listings.set(id, subfolderCounts(all));
+    const f = await sync(all.filter((e) => !isLeftOut(id, e.path)).map((e) => ({ ...e, path: inSource(id, e.path) })), [id]);
     total.added += f.added; total.changed += f.changed; total.removed += f.removed;
   }
   if (any) { lastCheck = total; scheduleSettings(); }
@@ -325,9 +329,9 @@ async function connect(only) {
 /** Remembers the folder handles for next time; skipped quietly where they can't be stored. */
 const keepFolders = () => { scheduleSettings(); return kvPut('folders', Object.fromEntries(folders)); };
 
-/** Saves the list of folders and shares it with the other PCs. @param {string[]} ids */
-async function setSources(ids) {
-  settings = await call('setSources', { sources: ids });
+/** Saves the list of folders and shares it with the other PCs. @param {string[]} ids @param {Record<string, string[]>} [exclude] @param {Record<string, string[]>} [merged] */
+async function setSources(ids, exclude = settings.exclude, merged = settings.merged) {
+  settings = await call('setSources', { sources: ids, exclude, merged });
   await pushIndex();
   showFolders();
 }
@@ -340,6 +344,7 @@ async function useFolder(h, id) {
   if (id === undefined) {
     for (const [k, f] of folders) if (await f.isSameEntry(h)) id = k;
   }
+  if (id === undefined && !viewer && folders.size && (await offerMerge(h))) return;
   if (id === undefined) {
     if (!settings.sources && !folders.size) id = ''; // the first folder, as in earlier versions
     else {
@@ -359,6 +364,102 @@ async function useFolder(h, id) {
   await connect(id);
 }
 
+/**
+ * How a picked folder relates to the folders already used: one that is inside it (they merge into one source) or one
+ * that it is inside (already included). @param {Folder} h
+ * @returns {Promise<{children: [string, string][], inside: [string, string]|null}>} ids with their path inside h
+ */
+async function relate(h) {
+  /** @type {[string, string][]} */ const children = [];
+  /** @type {[string, string]|null} */ let inside = null;
+  for (const [k, f] of folders) {
+    if (!sourceIds().includes(k)) continue;
+    try {
+      const down = await /** @type {any} */ (h).resolve?.(f);
+      if (down?.length) { children.push([k, `${down.join('/')}/`]); continue; }
+      const up = await /** @type {any} */ (f).resolve?.(h);
+      if (up?.length) inside = [k, `${up.join('/')}/`];
+    } catch { /* a folder that can't be compared is treated as separate */ }
+  }
+  return { children, inside };
+}
+
+/**
+ * Handles a picked folder that overlaps an existing source. Inside one: say so (and bring back a subfolder that was left
+ * out). Around some: show what merging does and wait for a go-ahead. @param {Folder} h @returns {Promise<boolean>} whether handled
+ */
+async function offerMerge(h) {
+  const { children, inside } = await relate(h);
+  if (inside) {
+    const [k, prefix] = inside;
+    const was = settings.exclude?.[k] || [];
+    if (was.some((p) => prefix.startsWith(p) || p.startsWith(prefix))) {
+      await setSources(sourceIds(), { ...settings.exclude, [k]: was.filter((p) => !(prefix.startsWith(p) || p.startsWith(prefix))) });
+      sourcesNote(`"${h.name}" is inside "${sourceLabel(k)}" and is included again.`);
+      if (!reading) await connect(k);
+    } else sourcesNote(`"${h.name}" is already included in "${sourceLabel(k)}".`);
+    return true;
+  }
+  if (!children.length) return false;
+  sourcesNote(`Checking "${h.name}"…`);
+  $('setup').hidden = true;
+  const entries = await listFolder(h);
+  const fresh = entries.filter((e) => {
+    const c = children.find(([, prefix]) => e.path.startsWith(prefix));
+    if (!c) return true;
+    const rel = e.path.slice(c[1].length);
+    if (isLeftOut(c[0], rel)) return false;
+    const m = documents.get(inSource(c[0], rel));
+    return !m || m.size !== e.size || m.modified !== e.modified;
+  });
+  const kept = [...documents.values()].filter((m) => children.some(([k]) => sourceOf(m.path) === k)).length;
+  const base = h.name.replace(/[:/\\]/g, '').trim() || 'Folder';
+  const taken = sourceIds().filter((k) => !children.some(([c]) => c === k));
+  let n = 1;
+  while (taken.includes(n > 1 ? `${base} ${n}` : base)) n++;
+  plan = { kind: 'merge', h, id: n > 1 ? `${base} ${n}` : base, children, kept, count: fresh.length, bytes: fresh.reduce((t, e) => t + e.size, 0), names: children.map(([k]) => sourceLabel(k)) };
+  sourcesNote('');
+  showFolders();
+  return true;
+}
+
+/** Folds the folders inside a picked folder into one source, keeping their documents and index data. */
+async function mergeFolders() {
+  const p = plan;
+  if (p?.kind !== 'merge') return;
+  plan = null;
+  trail('documents folders merged');
+  gen++; // stop reading
+  reading = null;
+  const { h, id, children } = p;
+  const rest = (/** @type {string} */ k, /** @type {string} */ path) => (k ? path.slice(k.length + 1) : path);
+  const moves = [...documents.values()].flatMap((m) => {
+    const c = children.find(([k]) => sourceOf(m.path) === k);
+    return c ? [{ document: m, path: inSource(id, c[1] + rest(c[0], m.path)) }] : [];
+  });
+  const moved = await call('moveDocuments', { moves });
+  moves.forEach((mv, i) => { documents.delete(mv.document.path); remember(moved[i]); });
+  for (const [k] of children) {
+    for (const path of files.keys()) if (sourceOf(path) === k) files.delete(path);
+    folders.delete(k);
+  }
+  folders.set(id, h);
+  await keepFolders();
+  const exclude = { ...settings.exclude }, merged = { ...settings.merged };
+  const left = children.flatMap(([k, prefix]) => (settings.exclude?.[k] || []).map((x) => prefix + x));
+  for (const [k] of children) { delete exclude[k]; delete merged[k]; listings.delete(k); }
+  exclude[id] = left;
+  merged[id] = children.map(([, prefix]) => prefix);
+  const first = Math.min(...children.map(([k]) => sourceIds().indexOf(k)));
+  const next = sourceIds().filter((k) => !children.some(([c]) => c === k));
+  next.splice(Math.min(first, next.length), 0, id);
+  await call('save');
+  await setSources(next, exclude, merged);
+  approved.add(id);
+  refreshSoon(true);
+  await connect(id);
+}
+
 /** Takes a folder out of the list and drops its documents from the index (the files themselves are untouched). @param {string} id */
 async function removeSource(id) {
   trail('documents folder removed');
@@ -374,7 +475,10 @@ async function removeSource(id) {
   folders.delete(id);
   await keepFolders();
   await call('save');
-  await setSources(sourceIds().filter((k) => k !== id));
+  const exclude = { ...settings.exclude }, merged = { ...settings.merged };
+  delete exclude[id]; delete merged[id];
+  listings.delete(id);
+  await setSources(sourceIds().filter((k) => k !== id), exclude, merged);
   res = null;
   showStatus();
   refreshSoon(true);
@@ -404,6 +508,7 @@ async function useDataFolder(h) {
 async function sync(entries, ids = sourceIds()) {
   const found = { added: 0, changed: 0, removed: 0 };
   if (viewer) return found;
+  if (plan?.kind === 'read') plan = null;
   await pulling; // a shared index being loaded may already cover these documents
   const g = gen;
   for (const path of files.keys()) if (ids.includes(sourceOf(path))) files.delete(path);
@@ -425,11 +530,48 @@ async function sync(entries, ids = sourceIds()) {
     return !m || m.size !== e.size || m.modified !== e.modified;
   }).sort((a, b) => a.size - b.size);
   if (g !== gen) return found;
+  // A large first read may download many online-only files, so it waits for a go-ahead.
+  const bytes = todo.reduce((n, e) => n + e.size, 0);
+  const key = ids.join('\n');
+  if (todo.length > BIG_COUNT || bytes > BIG_BYTES) {
+    if (!approved.delete(key)) {
+      plan = { kind: 'read', ids, entries, count: todo.length, bytes };
+      $('progress').textContent = `${todo.length.toLocaleString()} documents are waiting for your go-ahead (Settings).`;
+      showFolders();
+      return found;
+    }
+  }
   for (const e of todo) found[documents.has(e.path) ? 'changed' : 'added']++;
   await readAll(todo, g);
   if (g === gen && (changed || todo.length)) await pushIndex();
   return found;
 }
+
+// A first read of more than this waits for a go-ahead, since online-only OneDrive files are downloaded when read.
+const BIG_COUNT = 2000, BIG_BYTES = 4 * 1073741824;
+/** @type {Set<string>} sources whose next large read is already approved */ const approved = new Set();
+/**
+ * What is waiting for a go-ahead in Settings: merging folders into a picked one, or a large read.
+ * @type {null | {kind: 'merge', h: Folder, id: string, children: [string, string][], kept: number, count: number, bytes: number, names: string[]}
+ *   | {kind: 'read', ids: string[], entries: Entry[], count: number, bytes: number}}
+ */
+let plan = null;
+/** Documents per top-level subfolder of each source, from the last look at its folder ("" = files directly inside). @type {Map<string, Map<string, {n: number, newest: number}>>} */
+const listings = new Map();
+/** @param {Entry[]} entries */
+function subfolderCounts(entries) {
+  /** @type {Map<string, {n: number, newest: number}>} */ const out = new Map();
+  for (const e of entries) {
+    const i = e.path.indexOf('/');
+    const name = i < 0 ? '' : e.path.slice(0, i);
+    const c = out.get(name) || { n: 0, newest: 0 };
+    c.n++; c.newest = Math.max(c.newest, e.modified);
+    out.set(name, c);
+  }
+  return out;
+}
+/** @param {string} text */
+const sourcesNote = (text) => { $('sources-note').textContent = text; };
 
 /** What the last check found, shown in Settings. @type {{at: number, added: number, changed: number, removed: number}|null} */
 let lastCheck = null;
@@ -1204,6 +1346,13 @@ async function showFolders() {
     const li = document.createElement('li');
     const name = document.createElement('b');
     name.textContent = sourceLabel(id);
+    const mergedCount = settings.merged?.[id]?.length;
+    if (mergedCount) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = `Merged from ${mergedCount} folder${mergedCount > 1 ? 's' : ''}`;
+      name.append(badge);
+    }
     const info = document.createElement('span');
     info.className = 'hint';
     info.textContent = `${n.toLocaleString()} documents · ${d ? (ok ? 'Connected' : 'Allow access to read it') : 'Choose this folder on this PC'}`;
@@ -1242,10 +1391,122 @@ async function showFolders() {
     }
     if (!viewer) act.append(rm); // the list is shared, so only the owner of the DeskLamp folder changes it
     li.append(text, act);
+    const sub = subfolderTable(id, ok && !viewer);
+    if (sub) li.append(sub);
     rows.push(li);
   }
   ul.replaceChildren(...rows);
   $('folders-empty').hidden = rows.length > 0;
+  showPlan();
+}
+
+/** Source names whose subfolder list is open. @type {Set<string>} */
+const openLists = new Set();
+/**
+ * The subfolders of a source with a tick box each: unticked ones are left out of search. Counts come from the last look
+ * at the folder, or from the index before that. @param {string} id @param {boolean} editable
+ */
+function subfolderTable(id, editable) {
+  /** @type {Map<string, {n: number, newest: number, left: boolean}>} */ const subs = new Map();
+  const listing = listings.get(id);
+  if (listing) for (const [k, c] of listing) { if (k) subs.set(k, { ...c, left: false }); }
+  else for (const m of documents.values()) {
+    if (sourceOf(m.path) !== id) continue;
+    const rel = m.path.slice(id ? id.length + 1 : 0), i = rel.indexOf('/');
+    if (i < 0) continue;
+    const c = subs.get(rel.slice(0, i)) || { n: 0, newest: 0, left: false };
+    c.n++; c.newest = Math.max(c.newest, m.modified);
+    subs.set(rel.slice(0, i), c);
+  }
+  for (const p of settings.exclude?.[id] || []) {
+    const k = p.slice(0, -1);
+    if (!k.includes('/')) subs.set(k, { ...(subs.get(k) || { n: 0, newest: 0 }), left: true });
+  }
+  if (!subs.size) return null;
+  const indexed = (/** @type {string} */ k) => { let n = 0; for (const m of documents.values()) if (sourceOf(m.path) === id && m.path.slice(id ? id.length + 1 : 0).startsWith(`${k}/`)) n++; return n; };
+  const details = document.createElement('details');
+  details.className = 'subs';
+  details.open = openLists.has(id) || !!settings.exclude?.[id]?.length;
+  details.ontoggle = () => { if (details.open) openLists.add(id); else openLists.delete(id); };
+  const sum = document.createElement('summary');
+  sum.textContent = `Subfolders of ${sourceLabel(id)} (${subs.size})`;
+  const table = document.createElement('table');
+  table.innerHTML = '<caption class="sr">Tick the subfolders to search</caption><thead><tr><th scope="col"><span class="sr">Include</span></th><th scope="col">Folder</th><th scope="col" class="num">Documents</th><th scope="col">Updated</th></tr></thead>';
+  const body = document.createElement('tbody');
+  for (const [k, c] of [...subs].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const tr = document.createElement('tr');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = !c.left;
+    box.disabled = !editable;
+    box.setAttribute('aria-label', `Include ${k}`);
+    box.onchange = async () => {
+      const prefix = `${k}/`, cur = settings.exclude?.[id] || [];
+      trail(`subfolder ${box.checked ? 'included' : 'left out'}`);
+      if (reading) { gen++; reading = null; }
+      await setSources(sourceIds(), { ...settings.exclude, [id]: box.checked ? cur.filter((x) => x !== prefix) : [...new Set([...cur, prefix])] });
+      await connect(id);
+      refreshSoon(true);
+    };
+    const read = indexed(k);
+    const status = c.left ? 'Left out' : listing && read < c.n ? `${read.toLocaleString()} of ${c.n.toLocaleString()} read` : '';
+    const cells = [document.createElement('td'), document.createElement('td'), document.createElement('td'), document.createElement('td')];
+    cells[0].append(box);
+    cells[1].textContent = k;
+    if (status) { const hint = document.createElement('span'); hint.className = 'hint'; hint.textContent = status; cells[1].append(hint); }
+    cells[2].className = 'num';
+    cells[2].textContent = (listing ? c.n : read).toLocaleString();
+    cells[3].textContent = c.newest ? new Date(c.newest).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : '–';
+    tr.append(...cells);
+    body.append(tr);
+  }
+  table.append(body);
+  details.append(sum, table);
+  return details;
+}
+
+/** Shows what is waiting for a go-ahead: merging folders, or a large read. */
+function showPlan() {
+  const box = $('sources-plan');
+  if (!plan) { box.hidden = true; box.replaceChildren(); return; }
+  const p = plan;
+  const h = document.createElement('h3');
+  h.id = 'plan-h';
+  h.tabIndex = -1;
+  const list = document.createElement('ul');
+  const item = (/** @type {string} */ t) => { const li = document.createElement('li'); li.textContent = t; list.append(li); };
+  const go = document.createElement('button');
+  go.type = 'button';
+  go.className = 'accent';
+  const no = document.createElement('button');
+  no.type = 'button';
+  if (p.kind === 'merge') {
+    h.textContent = `Adding "${p.h.name}" merges ${p.names.map((n) => `"${n}"`).join(', ')} into it`;
+    item(`${p.kept.toLocaleString()} documents already read are kept as they are, and are not read again.`);
+    item(p.count ? `${p.count.toLocaleString()} more documents will be read (${fmtSize(p.bytes)}).` : 'There is nothing more to read.');
+    if (p.count) item('Online-only OneDrive files are downloaded to this PC when they are read.');
+    go.textContent = 'Merge and continue';
+    go.onclick = () => mergeFolders();
+    no.textContent = 'Cancel';
+    no.onclick = () => { plan = null; showPlan(); };
+  } else {
+    h.textContent = `Read ${p.count.toLocaleString()} documents?`;
+    item(`${fmtSize(p.bytes)} will be read. Nothing is read until you continue.`);
+    item('Online-only OneDrive files are downloaded to this PC when they are read, which can take a while and use disk space.');
+    go.textContent = 'Read documents';
+    go.onclick = () => { const { ids, entries } = p; plan = null; approved.add(ids.join('\n')); showPlan(); $('progress').textContent = ''; sync(entries, ids); };
+    no.textContent = 'Not now';
+    no.onclick = () => { plan = null; $('progress').textContent = ''; showPlan(); };
+  }
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.append(go, no);
+  const fresh = box.hidden || box.dataset.kind !== p.kind;
+  box.dataset.kind = p.kind;
+  box.hidden = false;
+  box.replaceChildren(h, list, row);
+  box.setAttribute('aria-labelledby', 'plan-h');
+  if (fresh) { showSettings(true); h.focus(); }
 }
 
 // ---- Status line ----
@@ -1478,7 +1739,7 @@ $('reconnect').onclick = askNext;
 $('reindex').onclick = async () => {
   trail('reindex');
   if (reading) return;
-  if (!(await connect())) $('reading-note').textContent = 'Allow access to a documents folder first (see Folders and access below).';
+  if (!(await connect())) $('reading-note').textContent = 'Allow access to a documents folder first (see Sources below).';
 };
 $('rebuild').onclick = async () => {
   const b = $('rebuild');
