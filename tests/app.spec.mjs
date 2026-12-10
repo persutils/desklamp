@@ -218,6 +218,17 @@ test('shows 3 pages per document and "Show all" expands in place', async ({ page
   await expect(group.locator('.more')).toHaveCount(0);
 });
 
+test('the preview shows where the document is and copies that location', async ({ page }) => {
+  await ready(page);
+  await search(page, 'MS28775-228');
+  const crumb = page.locator('#pv-head nav[aria-label="File location"]');
+  await expect(crumb).toContainText('›');
+  await expect(crumb.locator('[aria-current="page"]')).toHaveText(/\.pdf$/);
+  await page.locator('#pv-head .copy-path').click();
+  await expect(page.locator('#pv-head .copy-path')).toHaveText('Copied');
+  expect(await page.evaluate(() => window.copied.at(-1))).toMatch(/ › .*\.pdf$/);
+});
+
 test('preview draws the page and highlights the words', async ({ page }) => {
   await ready(page);
   await search(page, 'MS28775-228');

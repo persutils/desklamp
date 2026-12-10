@@ -93,6 +93,10 @@ mark { background: var(--mark); color: inherit; border-radius: var(--r-sm); }
 #preview { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
 #pv-head { padding: 4px 0 8px; color: var(--fg3); overflow-wrap: anywhere; }
 #pv-head button { margin-left: 8px; }
+.crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--fg3); margin: 0 0 4px; }
+.crumb .cur { color: var(--fg1); font-weight: 600; }
+.crumb .sep { color: var(--fg3); }
+#pv-head .copy-path { float: right; min-height: 28px; font-size: 12px; font-weight: 400; margin-top: -4px; }
 #pv-body { position: relative; overflow: auto; min-height: 0; padding: 2px; }
 #pv-body canvas { position: absolute; left: 0; top: 0; }
 #pv-canvas { background: #fff; box-shadow: var(--shadow8); border-radius: var(--r-sm); }
