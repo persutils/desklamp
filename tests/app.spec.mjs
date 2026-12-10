@@ -372,6 +372,23 @@ test('the filter and search in menus open under their own buttons, without scrol
   }
 });
 
+test('opening the filter or search in menu closes the other one', async ({ page }) => {
+  await ready(page);
+  await page.locator('#addfilter').click();
+  await expect(page.locator('#filter-pop')).toBeVisible();
+  await page.locator('#scope').click();
+  await expect(page.locator('#scope-pop')).toBeVisible();
+  await expect(page.locator('#filter-pop')).toBeHidden();
+  await expect(page.locator('#addfilter')).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('#addfilter').click();
+  await expect(page.locator('#filter-pop')).toBeVisible();
+  await expect(page.locator('#scope-pop')).toBeHidden();
+  await expect(page.locator('#scope')).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#filter-pop')).toBeHidden();
+  await expect(page.locator('#q')).toBeFocused();
+});
+
 test('Ctrl+K jumps to the search box, and an empty search suggests what to try', async ({ page }) => {
   await ready(page);
   await page.locator('#settings-open').focus();

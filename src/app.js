@@ -1069,6 +1069,8 @@ function showFilterPop(fields = false) {
       const q = $('q'); q.value = `${q.value}${q.value && !/\s$/.test(q.value) ? ' ' : ''}${k}:`; q.focus(); showFilterPop();
     });
   }
+  closeScope(false);
+  $('recent-pop').hidden = true;
   pop.hidden = false;
   placePop(pop, $('addfilter'));
   $('addfilter').setAttribute('aria-expanded', 'true');
@@ -1087,6 +1089,8 @@ $('q').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
   if (e.key === 'ArrowDown' && !$('filter-pop').hidden) { e.preventDefault(); e.stopImmediatePropagation(); $('filter-pop').querySelector('button')?.focus(); }
   else if (e.key === 'Escape' && !$('filter-pop').hidden) { e.preventDefault(); e.stopImmediatePropagation(); closeFilterPop(false); }
 }, true);
+
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('filter-pop').hidden && e.target === $('addfilter')) { e.preventDefault(); e.stopPropagation(); closeFilterPop(); } }, true);
 
 // ---- Search and results ----
 let busy = false, again = false, lastRefresh = 0;
@@ -1512,6 +1516,8 @@ function fillRecentSearches() {
     row.append(b, x);
     pop.append(row);
   }
+  closeScope(false);
+  closeFilterPop(false);
   pop.hidden = false;
 }
 /** @param {string} term */
@@ -1723,10 +1729,11 @@ function fillScope(keepFocus = false) {
   if (!pop.hidden) placePop(pop, $('scope'));
   if (at >= 0) (pop.querySelectorAll('button')[at] || pop.querySelector('button[aria-current="true"]'))?.focus();
 }
-function openScope() { fillScope(); $('scope-pop').hidden = false; placePop($('scope-pop'), $('scope')); $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
-function closeScope() { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); $('scope').focus(); }
+function openScope() { closeFilterPop(false); $('recent-pop').hidden = true; fillScope(); $('scope-pop').hidden = false; placePop($('scope-pop'), $('scope')); $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
+/** @param {boolean} [focus] */
+function closeScope(focus = true) { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); if (focus) $('scope').focus(); }
 $('scope').onclick = () => ($('scope-pop').hidden ? openScope() : closeScope());
-addEventListener('mousedown', (e) => { if (!$('scope-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#scope-pop, #scope')) { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); } });
+addEventListener('mousedown', (e) => { if (!$('scope-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#scope-pop, #scope')) closeScope(false); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('scope-pop').hidden) { e.preventDefault(); closeScope(); } }, true);
 
 /** The location of the selected document, shown above its name. @param {Doc} m */
