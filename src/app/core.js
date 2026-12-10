@@ -30,6 +30,8 @@ const pdfWorkerUrl = libUrl('lib-pdf-worker');
 const newPdfWorker = () => new pdfjs.PDFWorker({ port: /** @type {any} */ (new Worker(pdfWorkerUrl)) });
 const DOC_OPTS = { isEvalSupported: false, enableXfa: false, stopAtErrors: false, useWasm: false };
 const db = openDb();
+/** Whether the browser promised to keep the saved index when disk space is low (null: not answered yet). @type {boolean | null} */
+let keptStorage = null;
 const pageOf = (/** @type {number} */ id) => id % PAGE_ID;
 const documentOf = (/** @type {number} */ id) => Math.floor(id / PAGE_ID);
 let indexFormat = 0; // version of the saved index layout

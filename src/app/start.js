@@ -101,5 +101,8 @@ trail('page ready');
 if ($('q').value.trim()) runSearch(); // typed before the page was ready
 connect();
 
+// Ask the browser to keep the saved index when disk space runs low. Not every browser or mode answers yes; searching works either way.
+navigator.storage?.persist?.().then((ok) => { keptStorage = ok; }, () => {});
+
 // Over http(s) the page can be installed as an app, which keeps folder access between visits.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
