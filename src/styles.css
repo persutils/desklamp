@@ -126,7 +126,6 @@ footer button:hover { background: var(--subtle-hover); }
 #wait[hidden] { display: none; }
 .wait.big { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 8px 0; padding: 12px 16px; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); color: var(--fg1); }
 .wait.big .bar { display: block; width: 100%; }
-#boot p { margin: 8px 4px; color: var(--fg3); }
 #pv-wait { position: absolute; inset: 2px; z-index: 1; }
 #pv-wait[hidden] { display: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

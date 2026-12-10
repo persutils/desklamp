@@ -1,22 +1,24 @@
 // ---- Waiting ----
 // Anything that takes a while registers a wait: a line of text and a progress bar in the footer, and a larger copy in
 // Settings. A value from 0 to 1 gives a bar that fills, no value a bar that slides, and `bar: false` text only. A `quick`
-// wait is only shown once it has lasted a moment, so short jobs don't flash. The latest wait is the one in the footer.
-/** @typedef {{text: string, value?: number|null, bar: boolean, quick: boolean, since: number, said: number}} Wait */
+// wait is only shown once it has lasted a moment, so short jobs don't flash. A `settingsOnly` wait (a short step such as
+// loading or saving the index) appears only in Settings; the footer is for long background jobs. The latest of those is
+// the one in the footer.
+/** @typedef {{text: string, value?: number|null, bar: boolean, quick: boolean, settingsOnly: boolean, since: number, said: number}} Wait */
 /** @type {Map<string, Wait>} */
 const waits = new Map();
 let waitTimer = 0;
-/** @param {string} key @param {string} text @param {number|null} [value] @param {{bar?: boolean, quick?: boolean}} [opts] */
-function setWait(key, text, value, { bar = true, quick = false } = {}) {
+/** @param {string} key @param {string} text @param {number|null} [value] @param {{bar?: boolean, quick?: boolean, settingsOnly?: boolean}} [opts] */
+function setWait(key, text, value, { bar = true, quick = false, settingsOnly = false } = {}) {
   const w = waits.get(key);
-  waits.set(key, { text, value, bar, quick, since: w?.since ?? performance.now(), said: w?.said ?? -1 });
+  waits.set(key, { text, value, bar, quick, settingsOnly, since: w?.since ?? performance.now(), said: w?.said ?? -1 });
   showWaits();
 }
 /** @param {string} key */
 function endWait(key) {
   const w = waits.get(key);
   if (!w || !waits.delete(key)) return;
-  if (waitShown(w) && w.bar) $('wait-live').textContent = 'Finished.';
+  if (waitShown(w) && w.bar && !w.settingsOnly) $('wait-live').textContent = 'Finished.';
   showWaits();
 }
 const waitShown = (/** @type {{quick: boolean, since: number}} */ w) => !w.quick || performance.now() - w.since >= 400;
@@ -59,7 +61,7 @@ function shownWaits() {
   return all.filter(waitShown);
 }
 function showWaits() {
-  const list = shownWaits(), w = list.at(-1);
+  const list = shownWaits().filter((x) => !x.settingsOnly), w = list.at(-1);
   $('wait').hidden = !w;
   $('progress').textContent = w?.text ?? '';
   paintBar($('bar'), w);

@@ -1,7 +1,7 @@
 // ---- Reading PDFs ----
 /** Saves the index on this PC, with a notice if it takes a moment. */
 const saveIndex = async () => {
-  setWait('store', 'Saving the index on this PC…', undefined, { quick: true });
+  setWait('store', 'Saving the index on this PC…', undefined, { quick: true, settingsOnly: true });
   try { return await call('save'); } finally { endWait('store'); }
 };
 

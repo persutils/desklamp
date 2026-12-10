@@ -74,6 +74,7 @@ addEventListener('resize', schedulePreview);
 
 // ---- Start ----
 export {}; // the only part that waits at the top level, so the only part that is a module for the type check
+setWait('load', 'Loading the index…', undefined, { settingsOnly: true });
 pdfjs = await import(libUrl('lib-pdf'));
 lastChanges = (await kvGet('lastChanges')) || null;
 const initStart = performance.now();
@@ -94,6 +95,7 @@ if (!folders.size && !documents.size && !files.size) $('setup').hidden = false;
 await showFolders(true);
 await showAccess();
 showStatus();
+endWait('load');
 $('boot').remove();
 $('q').focus();
 timed('startup until ready', performance.now());

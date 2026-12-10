@@ -1271,3 +1271,11 @@ test('Settings opens and closes with a fade, or at once when less motion is aske
   expect(errors).toEqual([]);
 });
 
+
+test('short steps show in Settings only, never in the footer', async ({ page }) => {
+  const errors = await ready(page);
+  const seen = await page.evaluate(() => window.progress.filter(Boolean));
+  expect(seen.filter((t) => /Loading the index|Saving the index|documents found/.test(t))).toEqual([]);
+  expect(seen.some((t) => t.startsWith('Reading'))).toBe(true);
+  expect(errors).toEqual([]);
+});
