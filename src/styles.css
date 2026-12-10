@@ -183,7 +183,7 @@ body[data-view="settings"] > header, body[data-view="settings"] > main, body[dat
 header { position: relative; }
 #searchrow { display: flex; gap: 8px; }
 #searchrow #q { flex: 1; min-width: 0; }
-#scope { height: 40px; max-width: 45%; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; white-space: nowrap; }
+#addfilter, #scope { height: 40px; max-width: 45%; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; white-space: nowrap; }
 #scope .lbl { font-size: 12px; color: var(--fg3); }
 #scope b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 #scope-pop { position: absolute; right: 16px; top: 60px; z-index: 10; width: min(360px, calc(100vw - 32px)); max-height: 60vh; overflow-y: auto; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 8px; }
@@ -222,5 +222,13 @@ header { position: relative; }
 #tips ul { margin: 4px 0; padding-left: 20px; }
 #tips button { min-height: 24px; padding: 0 4px; border: 0; background: transparent; font-weight: 400; color: var(--brand-fg); text-decoration: underline; }
 
+#filter-pop { position: absolute; left: 16px; top: 60px; z-index: 10; width: min(360px, calc(100vw - 32px)); max-height: 60vh; overflow-y: auto; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow8); padding: 8px; }
+#filter-pop h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg3); margin: 4px 8px; }
+#filter-pop .hint { color: var(--fg3); font-size: 12px; line-height: 16px; margin: 4px 8px; }
+#filter-pop button.item { display: flex; width: 100%; min-height: 32px; align-items: center; justify-content: space-between; gap: 12px; text-align: left; font-weight: 400; background: transparent; border-color: transparent; }
+#filter-pop button.item:hover { background: var(--subtle-hover); }
+#filter-pop code { font: 12px/16px Consolas, "Cascadia Mono", monospace; }
+#filter-pop .note { color: var(--fg3); font-size: 12px; }
+@media (forced-colors: active) { #filter-pop { border: 1px solid CanvasText; } }
 .match-nav { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 12px; }
 #pv-head .match-nav button { margin: 0; min-width: 28px; min-height: 28px; padding: 0; font-size: 16px; line-height: 16px; }

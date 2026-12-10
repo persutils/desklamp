@@ -753,6 +753,27 @@ test('field filters narrow results and show as chips that remove them', async ({
   await expect.poll(() => page.locator('#results .group').count()).toBe(all);
 });
 
+test('filters can be added from a list, their values are suggested, and filters alone list documents', async ({ page }) => {
+  await ready(page);
+  await page.locator('#addfilter').click();
+  await expect(page.locator('#filter-pop')).toBeVisible();
+  await page.locator('#filter-pop button', { hasText: 'rev:' }).click();
+  await expect(page.locator('#q')).toHaveValue('rev:');
+  await page.locator('#filter-pop button', { hasText: /^B/ }).first().click();
+  await expect(page.locator('#q')).toHaveValue('rev:B ');
+  await expect(page.locator('#filter-pop')).toBeHidden();
+  await expect(page.locator('#filters .chip')).toHaveCount(1);
+  await expect(page.locator('#results .top')).toHaveAttribute('data-path', 'DOC-25-GD-0101.pdf');
+  await page.locator('#q').fill('type:');
+  await expect(page.locator('#filter-pop')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#filter-pop')).toBeHidden();
+  await search(page, 'doc:DOC-25-GD-0101 page:2-3');
+  expect(await page.locator('#results .opt:not(.more) .p').allInnerTexts()).toEqual(expect.arrayContaining(['p. 2', 'p. 3']));
+  await page.locator('#q').fill('rev:Z');
+  await expect(page.locator('#results .opt')).toHaveCount(0);
+});
+
 test('narrows results to one document type', async ({ page }) => {
   await ready(page);
   await search(page, 'check');
