@@ -15,7 +15,6 @@ Offline document search that runs entirely in the browser (Edge), shipped as one
 - Plain JavaScript with JSDoc types. No TypeScript files and no bundler: `build.mjs` inlines everything into `src/index.html` at the `/*NAME*/` markers.
 - `src/app/*.js` are joined into one module script in the order of `APP_PARTS` in `build.mjs`; they share one scope and do not import each other. A new app file must be added to `APP_PARTS` and to `tsconfig.json`.
 - `src/search.js` is shared by the page and the index worker (`src/worker.js`).
-- `src/diagnostics.html` / `.js` is a separate feature check page, published beside the app.
 - Bump `FORMAT` in `src/worker.js` when a change alters what is indexed; older saved indexes are then rebuilt.
 
 ## Constraints

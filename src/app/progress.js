@@ -182,7 +182,6 @@ async function detailsText() {
 /** Most recent actions listed in the copied details. */
 const RECENT_ACTIONS = 8;
 
-if (location.protocol === 'https:') $('check-link').hidden = false; // the feature check page exists only on the website
 $('copy-details').onclick = async () => {
   await copyText(await detailsText());
   $('copy-note').textContent = 'Copied';

@@ -107,9 +107,7 @@ Filters can be used alone, with no search words, to list the matching documents 
 - **Groups**: the page groups used by `group:`.
 - **Search health**: statistics about the index.
 - **This PC**: storage use and whether the browser keeps the index when disk space is low.
-- **Troubleshooting**: copy a support report (counts, states and timings only; no document text, file names or search words), run a feature check, reset everything.
-
-The feature check is a separate page, `diagnostics.html`, that tests what the browser supports.
+- **Troubleshooting**: copy a support report (counts, states and timings only; no document text, file names or search words), reset everything.
 
 ## How the parts connect
 
@@ -143,7 +141,6 @@ The app is plain JavaScript with no bundler. At build time the files are joined 
 | `src/search.js` | Text cleaning, tokens, queries, snippets (shared by page and worker) |
 | `src/worker.js` | Index worker: builds and queries the search index off the main thread |
 | `src/debug.js` | Action trail and error capture for the support report |
-| `src/diagnostics.*` | Standalone feature check page |
 | `public/sw.js` | Service worker: offline copy of the page, network first |
 | `public/manifest.webmanifest` | Install details: icons, shortcuts, file handler |
 | `build.mjs` | Joins everything into the page and the hosted site |
