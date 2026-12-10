@@ -113,7 +113,24 @@ footer .grow { flex: 1; }
 footer button { font-size: 12px; min-height: 28px; padding: 0 10px; font-weight: 400; background: transparent; border-color: transparent; color: var(--fg2); }
 footer button:hover { background: var(--subtle-hover); }
 
+/* Progress (Fluent 2 ProgressBar: 4 px track, brand fill, sliding when the length is unknown) */
+.bar { display: inline-block; vertical-align: middle; width: 160px; height: 4px; border-radius: 2px; background: var(--stroke2); overflow: hidden; position: relative; }
+.bar > i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--brand-fg); transition: width var(--fast) var(--ease); }
+.bar.indeterminate > i { position: absolute; width: 33%; animation: slide 1.6s var(--ease) infinite; }
+@keyframes slide { from { left: -33%; } to { left: 100%; } }
+#wait { display: inline-flex; align-items: center; gap: 8px; }
+#wait[hidden] { display: none; }
+.wait.big { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 8px 0; padding: 12px 16px; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); color: var(--fg1); }
+.wait.big .bar { display: block; width: 100%; }
+#boot { max-width: 420px; margin: 24px auto; }
+#pv-wait { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); width: min(320px, 90%); z-index: 1; }
+#pv-wait[hidden] { display: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .bar.indeterminate > i { animation: none; left: 33%; } }
+
 @media (forced-colors: active) {
+  .bar { border: 1px solid ButtonText; }
+  .bar > i { forced-color-adjust: none; background: Highlight; }
   .opt[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   button, #q, .group { border: 1px solid ButtonText; }
   #types button[aria-pressed="true"] { border-bottom: 3px solid Highlight; }
