@@ -4,7 +4,7 @@ async function runSearch(keepId = 0) {
   if (busy) { again = true; return; }
   busy = true;
   // Placeholders only if the search takes noticeable time, so quick searches do not flash.
-  const slow = window.setTimeout(showResultsSkeleton, 300);
+  const slow = window.setTimeout(showResultsSkeleton, 120);
   do {
     again = false;
     if (scope && !sourceIds().includes(scope.src)) setScope(null);

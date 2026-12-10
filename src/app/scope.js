@@ -191,7 +191,7 @@ async function preview() {
     canvas.hidden = markCanvas.hidden = true;
     return;
   }
-  const slow = window.setTimeout(() => { if (my === pvSeq) { $('pv-wait').hidden = false; $('pv-body').setAttribute('aria-busy', 'true'); } }, 300);
+  const slow = window.setTimeout(() => { if (my === pvSeq) { $('pv-wait').hidden = false; $('pv-body').setAttribute('aria-busy', 'true'); } }, 100);
   try {
     if (pv?.path !== m.path) {
       pv?.task.destroy();
