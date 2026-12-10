@@ -964,9 +964,10 @@ async function runSearch(keepId = 0) {
   busy = true;
   do {
     again = false;
+    if (scope && !sourceIds().includes(scope.src)) setScope(null);
     const q = $('q').value;
     const t0 = performance.now();
-    const r = q.trim() ? await call('search', { q }) : null;
+    const r = q.trim() ? await call('search', { q, docs: scope ? [...documents.values()].filter((m) => inScope(m)).map((m) => m.id) : undefined }) : null;
     if (r) { timed('search', performance.now() - t0); trail(`search, ${r.total} matching pages`); }
     if (again) continue;
     const keep = keepId && r?.hits.findIndex((/** @type {Hit} */ h) => h.id === keepId);
@@ -1076,7 +1077,7 @@ function render(keepId = 0) {
   box.dataset.q = res ? $('q').value : '';
   opts = [];
   $('q').setAttribute('aria-expanded', String(!!res?.hits.length));
-  $('empty').textContent = res && !res.hits.length ? `No results for “${$('q').value.trim()}”.` : '';
+  $('empty').textContent = res && !res.hits.length ? `No results for “${$('q').value.trim()}”${scope ? ` in ${scopeName()}` : ''}.` : '';
   if (!res?.hits.length) { selected = 0; $('types').replaceChildren(); showStatus(); preview(); return; }
   const hits = typeButtons(res.hits);
   /** @type {Map<number, Hit[]>} */
@@ -1243,6 +1244,65 @@ function locationOf(path) {
   return [sourceLabel(id), ...path.slice(id ? id.length + 1 : 0).split('/')];
 }
 
+// ---- Search scope: search everything, or only one source or folder ----
+/** @type {{src: string, dir: string}|null} */ let scope = null;
+const relOf = (/** @type {Doc} */ m) => m.path.slice(sourceOf(m.path) ? sourceOf(m.path).length + 1 : 0);
+const inScope = (/** @type {Doc} */ m, sc = scope) => !sc || (sourceOf(m.path) === sc.src && (!sc.dir || relOf(m).startsWith(`${sc.dir}/`)));
+const scopeName = (sc = scope) => !sc ? 'Everything' : sc.dir ? sc.dir.split('/').pop() || '' : sourceLabel(sc.src);
+
+/** @param {{src: string, dir: string}|null} sc */
+function setScope(sc) {
+  scope = sc;
+  expanded.clear();
+  $('scope-name').textContent = scopeName();
+  $('scope').title = scope ? `Searching only ${[sourceLabel(scope.src), ...(scope.dir ? scope.dir.split('/') : [])].join(' › ')}` : '';
+  trail(scope ? 'search scoped to a folder' : 'search scope cleared');
+  if (!$('scope-pop').hidden) { fillScope(); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
+  runSearch();
+}
+
+function fillScope() {
+  const pop = $('scope-pop');
+  pop.replaceChildren();
+  const h = document.createElement('h2');
+  h.textContent = 'Search in';
+  pop.append(h);
+  const docsIn = (/** @type {{src: string, dir: string}|null} */ sc) => [...documents.values()].filter((m) => inScope(m, sc)).length;
+  const same = (/** @type {{src: string, dir: string}|null} */ a, /** @type {{src: string, dir: string}|null} */ b) => (a?.src ?? null) === (b?.src ?? null) && (a?.dir ?? '') === (b?.dir ?? '');
+  const add = (/** @type {string} */ text, /** @type {{src: string, dir: string}|null} */ sc, /** @type {boolean} */ kid) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = kid ? 'item kid' : 'item';
+    b.setAttribute('aria-current', String(same(sc, scope)));
+    b.append(text);
+    const n = document.createElement('span');
+    n.className = 'n';
+    n.textContent = `${docsIn(sc)}`;
+    b.append(n);
+    b.onclick = () => { if (same(sc, scope)) closeScope(); else setScope(sc); };
+    pop.append(b);
+  };
+  add('Everything', null, false);
+  for (const id of sourceIds()) add(sourceLabel(id), { src: id, dir: '' }, false);
+  if (scope) {
+    // The chosen folder, then the folders directly inside it.
+    const here = scope.dir ? scope.dir.split('/') : [];
+    const kids = new Set();
+    for (const m of documents.values()) {
+      if (!inScope(m)) continue;
+      const rest = relOf(m).slice(scope.dir ? scope.dir.length + 1 : 0).split('/');
+      if (rest.length > 1) kids.add(rest[0]);
+    }
+    if (here.length) add(here.join(' › '), scope, true);
+    for (const k of [...kids].sort((x, y) => x.localeCompare(y))) add(k, { src: scope.src, dir: scope.dir ? `${scope.dir}/${k}` : k }, true);
+  }
+}
+function openScope() { fillScope(); $('scope-pop').hidden = false; $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
+function closeScope() { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); $('scope').focus(); }
+$('scope').onclick = () => ($('scope-pop').hidden ? openScope() : closeScope());
+addEventListener('mousedown', (e) => { if (!$('scope-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#scope-pop, #scope')) { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('scope-pop').hidden) { e.preventDefault(); closeScope(); } }, true);
+
 /** The location of the selected document, shown above its name. @param {Doc} m */
 function crumbEl(m) {
   const parts = locationOf(m.path);
@@ -1251,9 +1311,15 @@ function crumbEl(m) {
   nav.setAttribute('aria-label', 'File location');
   parts.forEach((part, i) => {
     if (i) nav.append(Object.assign(document.createElement('span'), { className: 'sep', textContent: '›' }));
-    const s = document.createElement('span');
+    const last = i === parts.length - 1;
+    const s = document.createElement(last ? 'span' : 'button');
     s.textContent = part;
-    if (i === parts.length - 1) { s.className = 'cur'; s.setAttribute('aria-current', 'page'); }
+    if (last) { s.className = 'cur'; s.setAttribute('aria-current', 'page'); }
+    else {
+      s.className = 'seg';
+      s.title = `Search only in ${part}`;
+      s.onclick = () => setScope({ src: sourceOf(m.path), dir: parts.slice(1, i + 1).join('/') });
+    }
     nav.append(s);
   });
   return nav;
