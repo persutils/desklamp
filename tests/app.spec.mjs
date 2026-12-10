@@ -480,7 +480,7 @@ test('a read-only DeskLamp folder opens in viewer mode: searches at once, writes
   await search(viewer, '45-1120');
   expect(await topHit(viewer)).toBe('Hydraulic Pump HP-200.pdf p2');
   expect(await viewer.evaluate(() => window.picks)).toEqual(['desklamp']);
-  await expect(viewer.locator('#pv-head button')).toHaveText('Choose folder');
+  await expect(viewer.locator('#pv-head button:not(.copy-path)')).toHaveText('Choose folder');
   // Corrections are off, and nothing is written to the shared folder.
   await viewer.keyboard.press('F2');
   await expect(viewer.locator('#edit')).not.toHaveAttribute('open', '');
