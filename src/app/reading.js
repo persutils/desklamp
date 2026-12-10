@@ -42,8 +42,6 @@ async function readOne(e, w, g) {
   const m = { id: old?.id ?? nextId++, path: e.path, name: e.name, title: '', size: e.size, modified: e.modified, pages: 0, empty: 0 };
   /** @type {string[]} */
   const pages = [];
-  /** @type {Diag} */
-  const diag = m.diag = { empty: [], ts: 'file name', sz: [0, 0], pr: [0, 0], bm: 0, hd: 0, rv: 0 };
   /** @type {string[]} Page numbers printed alone ("7", "Page 7", "- 7 -"), per page. */
   const bare = [];
   let task = null;
@@ -51,62 +49,41 @@ async function readOne(e, w, g) {
     task = pdfjs.getDocument({ data: await (await e.file()).arrayBuffer(), worker: w, ...DOC_OPTS });
     const doc = await task.promise;
     const info = /** @type {any} */ (await doc.getMetadata().catch(() => null))?.info;
-    const [marks, dropped] = await sectionsOf(doc);
-    m.sections = marks;
-    diag.jk = dropped;
+    m.sections = await sectionsOf(doc);
     m.detected = !m.sections.length;
-    diag.bm = m.sections.length;
     m.printed = [];
     for (let p = 1; p <= doc.numPages && g === gen; p++) {
       const page = await doc.getPage(p);
       const tc = await page.getTextContent();
       const t = pageText(tc.items);
       if (p === 1) {
-        const raw = titleOf(tc.items, info?.Title);
-        m.title = cleanTitle(raw);
-        if (m.title !== raw) diag.tr = 1;
-        const hs = /** @type {any[]} */ (tc.items).filter((i) => i.str?.trim()).map((i) => Math.round(Math.hypot(i.transform[2], i.transform[3]))).sort((a, b) => a - b);
-        diag.sz = [hs[Math.floor(hs.length / 10)] || 0, hs[hs.length - 1] || 0];
-        const meta = typeof info?.Title === 'string' ? info.Title.trim().slice(0, 120) : '';
-        diag.ts = !m.title ? 'file name' : m.title === meta ? 'metadata' : 'heading';
+        m.title = cleanTitle(titleOf(tc.items, info?.Title));
       }
-      if (p <= 2 && !m.rev) {
-        m.rev = revisionOf(t, e.name);
-        if (m.rev && !diag.rl) diag.rl = edgeOf(t, /\b(?:rev|revision)\b|\b[A-Z0-9]{1,3}\s+\d+\s*\/\s*\d+/i) || 'x';
-      }
-      if (!diag.pp && /\b\d{1,4}\s*(?:of|\/)\s*\d{1,4}\b/i.test(t) && printedPage(t, doc.numPages)) diag.pp = edgeOf(t, /\b\d{1,4}\s*(?:of|\/)\s*\d{1,4}\b/i) || 'x';
+      if (p <= 2 && !m.rev) m.rev = revisionOf(t, e.name);
       const of = printedPage(t, doc.numPages);
       m.printed.push(of);
       const alone = of ? '' : bareNumber(t) || edgeCount(t);
       bare.push(alone);
-      if (alone && !diag.pp) diag.pp = edgeOf(t, BARE_PAGE) || 'x';
       if (m.detected && m.sections.length < 500) {
-        const [found, junk] = headingsOf(tc.items);
-        diag.jk = (diag.jk || 0) + junk;
-        for (const [depth, title] of found) m.sections.push([p, depth, title]);
+        for (const [depth, title] of headingsOf(tc.items)) m.sections.push([p, depth, title]);
       }
       page.cleanup();
-      if (t.trim().length < 20) { m.empty++; if (diag.empty.length < 40) diag.empty.push(p); }
+      if (t.trim().length < 20) m.empty++;
       pages.push(t);
     }
   } catch (err) {
     m.error = /** @type {any} */ (err)?.name === 'PasswordException' ? 'password protected' : 'could not be read';
-    diag.err = `${/** @type {any} */ (err)?.name || 'Error'}: ${String(/** @type {any} */ (err)?.message || '').slice(0, 100)}`;
   } finally {
     task?.destroy();
   }
   if (g !== gen) return;
   m.pages = pages.length;
-  if (m.detected) { diag.hd = m.sections?.length || 0; diag.bm = 0; }
-  diag.pr[0] = (m.printed || []).filter(Boolean).length;
-  diag.rv = m.rev ? 1 : 0;
   if (!m.sections?.length) { delete m.sections; delete m.detected; }
   // Trust printed page numbers only when most pages show them with the same total.
   const totals = (m.printed || []).map((x) => x.split(' of ')[1]).filter(Boolean);
   const total = totals.sort((a, b) => totals.filter((t) => t === b).length - totals.filter((t) => t === a).length)[0];
   if (total && totals.filter((t) => t === total).length >= Math.max(2, m.pages / 2)) {
     m.printed = (m.printed || []).map((x) => (x.endsWith(` of ${total}`) ? x : ''));
-    diag.pr[1] = 1;
   } else {
     // Numbers printed alone are trusted when they keep a steady offset from the PDF page: the most
     // common offset across the document, or the offset of a neighbouring page (numbering may restart
@@ -121,13 +98,9 @@ async function readOne(e, w, g) {
     const fits = bare.map((x, i) => (x && (offsets[i] === best || near(i)) ? x : ''));
     if (fits.filter(Boolean).length >= Math.max(3, m.pages / 3)) {
       m.printed = fits;
-      diag.pr[1] = 1;
-      diag.pi = 1;
     } else delete m.printed;
   }
   const kept = stripRepeats(pages);
-  diag.edge = edgePatterns(pages);
-  diag.rm = pages.reduce((n, t, i) => n + t.split('\n').length - kept[i].split('\n').length, 0);
   const diff = await call('add', { document: m, pages: kept });
   if (!m.error) batch.push({ path: m.path, status: old ? 'changed' : 'new', pages: m.pages, ...(old && { before: { size: old.size, modified: old.modified, pages: old.pages, title: old.title, rev: old.rev || '' }, after: { size: m.size, modified: m.modified, pages: m.pages, title: m.title, rev: m.rev || '' }, changedPages: diff?.changedPages ?? 0 }) });
   remember(m);
@@ -168,14 +141,13 @@ const NOT_TITLE = /^(?:(?:table\s+of\s+)?contents?|index|list\s+of\s+(?:figures|
 const PATHLIKE = /^(?:[A-Za-z]:[\\/]|\\\\|\/|~\/)|[\\/][^\\/]+\.\w{2,5}$/;
 
 /**
- * The document's bookmarks as [page, depth, title], in page order (up to 500), and how many
- * were dropped because they are not headings (a bare number, a bracketed label like "[NOTE]").
- * @param {any} doc @returns {Promise<[any[][], number]>}
+ * The document's bookmarks as [page, depth, title], in page order (up to 500), leaving out those
+ * that are not headings (a bare number, a bracketed label like "[NOTE]").
+ * @param {any} doc @returns {Promise<any[][]>}
  */
 async function sectionsOf(doc) {
   /** @type {any[][]} */
   const out = [];
-  let dropped = 0;
   /** @param {any[]} items @param {number} depth */
   const walk = async (items, depth) => {
     for (const it of items || []) {
@@ -185,13 +157,13 @@ async function sectionsOf(doc) {
         const ref = Array.isArray(dest) ? dest[0] : null;
         const page = ref === null ? 0 : typeof ref === 'number' ? ref + 1 : (await doc.getPageIndex(ref)) + 1;
         const title = String(it.title || '').trim().replace(/\s+/g, ' ');
-        if (page && title) { if (junkHeading(title)) dropped++; else out.push([page, depth, title]); }
+        if (page && title && !junkHeading(title)) out.push([page, depth, title]);
       } catch { /* bookmark without a usable page */ }
       if (depth < 3) await walk(it.items, depth + 1);
     }
   };
   await walk(await doc.getOutline().catch(() => null), 0);
-  return [out.sort((a, b) => a[0] - b[0]), dropped];
+  return out.sort((a, b) => a[0] - b[0]);
 }
 
 /** A "heading" that is only a number or a bracketed label such as "[NOTE]". @param {string} t */
@@ -210,8 +182,8 @@ function edgeCount(text) {
 /**
  * Numbered headings on a page ("3.4 Removal") set larger than its body text, as [depth, title].
  * Used for documents without bookmarks. A number set alone on its line ("3.") is joined with the
- * heading text on the next line; other numbers and bracketed labels are left out, and counted.
- * @param {any[]} items @returns {[[number, string][], number]}
+ * heading text on the next line; other numbers and bracketed labels are left out.
+ * @param {any[]} items @returns {[number, string][]}
  */
 function headingsOf(items) {
   /** @type {Map<number, {h: number, t: string}>} */
@@ -231,16 +203,14 @@ function headingsOf(items) {
   const body = [...chars].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;
   /** @type {[number, string][]} */
   const out = [];
-  let junk = 0;
   const rows = [...lines].sort((a, b) => b[0] - a[0]).map((r) => r[1]).filter((l) => l.h >= body * 1.15);
   for (let i = 0; i < rows.length; i++) {
     let text = rows[i].t;
     if (/^\d{1,2}(?:\.\d{1,2}){0,3}\.?$/.test(text) && rows[i + 1]) text += ` ${rows[++i].t}`;
     const h = headingLine(text);
     if (h) out.push(h);
-    else if (junkHeading(text)) junk++;
   }
-  return [out, junk];
+  return out;
 }
 
 /**
@@ -285,9 +255,6 @@ function printedPage(text, pages) {
   }
   return '';
 }
-
-/** A line that is only a page number: "7", "Page 7", "- 7 -". */
-const BARE_PAGE = /^[ \t]*(?:(?:page|pg\.?|p\.?)[ \t]*)?[-\u2013\u2014][ \t]*\d{1,4}[ \t]*[-\u2013\u2014]?[ \t]*$|^[ \t]*(?:(?:page|pg\.?|p\.?)[ \t]*)?\d{1,4}[ \t]*$/im;
 
 /**
  * A page number printed alone on one of the first or last two lines of the page, else ''.

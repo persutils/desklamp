@@ -4,12 +4,7 @@
 /** @typedef {{path: string, name: string, size: number, modified: number, file: () => Promise<File>}} Entry */
 /**
  * @typedef {{id: number, path: string, name: string, title: string, size: number, modified: number, pages: number, empty: number,
- *   error?: string, diag?: Diag, rev?: string, sections?: any[][], detected?: boolean, printed?: string[]}} Doc
- */
-/**
- * @typedef {{empty: number[], err?: string, ts: string, sz: number[], pr: number[], bm: number, hd: number, rv: number, jk?: number, tr?: number, pi?: number,
- *   edge?: {h: [string, number][], f: [string, number][]}, rm?: number, pp?: string, rl?: string}} Diag
- * What was found while reading: edge/rm/pp/rl feed the library profile (masked patterns only, no text).
+ *   error?: string, rev?: string, sections?: any[][], detected?: boolean, printed?: string[]}} Doc
  */
 /**
  * One file found by a check. A changed file keeps what it looked like before and after; changedPages is a rough count.
