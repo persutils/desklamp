@@ -14,7 +14,7 @@ export {};
  */
 /** @typedef {{id: number, tier: number, terms: string[]}} Hit */
 /** @typedef {FileSystemDirectoryHandle & {queryPermission(o: object): Promise<string>, requestPermission(o: object): Promise<string>}} Folder */
-/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number}} Results */
+/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, parts?: {name: string, number: string, id: number}[]}} Results */
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const libUrl = (/** @type {string} */ id) => URL.createObjectURL(new Blob([$(id).textContent], { type: 'text/javascript' }));
@@ -35,6 +35,8 @@ let indexFormat = 0; // version of the saved index layout
  * @type {{fixes: Record<string, {title?: string, rev?: string, type?: string}>, typeNames: Record<string, string>, sources?: string[], exclude?: Record<string, string[]>, merged?: Record<string, string[]>}}
  */
 let settings = { fixes: {}, typeNames: {} };
+/** Groups of pages set in Settings (kept on this PC): name and the heading words that start the group. @type {{name: string, words: string[]}[]} */
+let groupDefs = [];
 const fixOf = (/** @type {Doc} */ m) => settings.fixes[m.path] || {};
 /** A document's friendly name: your name for it, else the heading on its first page, else its file name. */
 const display = (/** @type {Doc} */ m) => fixOf(m).title || m.title || m.name.replace(/\.pdf$/i, '');
@@ -964,14 +966,16 @@ function pageText(items) {
 
 // ---- Field filters: "rev:M doc:0042 folder:Library type:GD page:10-20 modified:2026-03" ----
 /** @typedef {{key: string, value: string, raw: string}} Filter */
-const FILTER_KEYS = ['rev', 'doc', 'folder', 'type', 'page', 'modified'];
-const FILTER_NAMES = { rev: 'Rev', doc: 'Document', folder: 'Folder', type: 'Type', page: 'Page', modified: 'Modified' };
+const FILTER_KEYS = ['rev', 'doc', 'folder', 'type', 'page', 'modified', 'group', 'has'];
+const FILTER_NAMES = { rev: 'Rev', doc: 'Document', folder: 'Folder', type: 'Type', page: 'Page', modified: 'Modified', group: 'Group', has: 'Contains' };
+/** Filters about a page's content, applied by the index worker. */
+const CONTENT_KEYS = ['group', 'has'];
 
 /** Splits typed text into the words to search and the field filters in it. @param {string} q @returns {{text: string, filters: Filter[]}} */
 function parseFilters(q) {
   /** @type {Filter[]} */
   const filters = [];
-  const text = q.replace(/(^|\s)(rev|doc|folder|type|page|modified):("[^"]*"|\S*)/gi, (all, lead, key, v) => {
+  const text = q.replace(/(^|\s)(rev|doc|folder|type|page|modified|group|has):("[^"]*"|\S*)/gi, (all, lead, key, v) => {
     const value = v.replace(/^"|"$/g, '').trim();
     if (value) filters.push({ key: key.toLowerCase(), value, raw: all.trim() });
     return lead;
@@ -995,7 +999,7 @@ const squash = (/** @type {string} */ x) => x.toLowerCase().replace(/[^\p{L}\p{N
 function passes(m, filters) {
   /** @type {Map<string, Filter[]>} */
   const byKey = new Map();
-  for (const f of filters) if (f.key !== 'page') byKey.set(f.key, [...(byKey.get(f.key) || []), f]);
+  for (const f of filters) if (f.key !== 'page' && !CONTENT_KEYS.includes(f.key)) byKey.set(f.key, [...(byKey.get(f.key) || []), f]);
   return [...byKey].every(([key, list]) => list.some((f) => {
     const v = f.value.toLowerCase();
     if (key === 'rev') return revOf(m).toLowerCase() === v.replace(/^rev\s*/, '');
@@ -1034,6 +1038,26 @@ function showChips(filters) {
   }
 }
 
+/** The group and part filters as the index worker takes them, or null. @param {Filter[]} filters */
+function contentFilter(filters) {
+  const g = filters.filter((f) => f.key === 'group').map((f) => f.value);
+  const part = filters.some((f) => f.key === 'has' && /^part/i.test(f.value));
+  return g.length || part ? { groups: g, part } : null;
+}
+
+/** Documents whose page groups are already worked out, so progress shows only the first time. @type {Set<number>} */
+const flagged = new Set();
+/** Works out group flags for documents, a few at a time, with progress in the footer. @param {number[]} ids */
+async function prepareGroups(ids) {
+  const todo = ids.filter((id) => !flagged.has(id));
+  for (let i = 0; i < todo.length; i += 20) {
+    $('progress').textContent = `Finding groups in documents: ${i.toLocaleString()} of ${todo.length.toLocaleString()}`;
+    await call('prepare', { ids: todo.slice(i, i + 20) });
+    for (const id of todo.slice(i, i + 20)) flagged.add(id);
+  }
+  if (todo.length) showStatus();
+}
+
 /** Results for filters with no search words: the matching documents (or pages, with a page filter), by name. @param {Filter[]} filters @returns {Results|null} */
 function filterOnly(filters) {
   const docs = [...documents.values()].filter((m) => !m.error && inScope(m) && passes(m, filters)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 100);
@@ -1056,6 +1080,8 @@ function valuesFor(key) {
   if (key === 'rev') for (const m of docs) { const r = revOf(m); if (r) out.set(r, ''); }
   else if (key === 'type') for (const m of docs) { const t = typeOf(m); if (t) out.set(t, typeName(t) === t ? '' : typeName(t)); }
   else if (key === 'folder') for (const m of docs) { const d = locationOf(m.path).slice(0, -1); for (let i = 1; i <= Math.min(2, d.length); i++) out.set(quote(d.slice(0, i).join('/')), ''); }
+  else if (key === 'group') for (const g of groupDefs) out.set(/\s/.test(g.name) ? `"${g.name}"` : g.name, '');
+  else if (key === 'has') out.set('part', 'a part number');
   else if (key === 'page') { out.set('1', 'one page'); out.set('10-20', 'a range'); }
   else if (key === 'modified') {
     const y = new Date().getFullYear();
@@ -1063,10 +1089,10 @@ function valuesFor(key) {
   } else if (key === 'doc') out.set('', 'part of the file name, e.g. 0042');
   return [...out].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).slice(0, 12);
 }
-const FILTER_HINTS = { rev: 'revision', doc: 'document number', folder: 'folder', type: 'document type', page: 'page number', modified: 'date modified' };
+const FILTER_HINTS = { rev: 'revision', doc: 'document number', folder: 'folder', type: 'document type', page: 'page number', modified: 'date modified', group: groupDefs.length ? 'group of pages' : 'group of pages (set in Settings)', has: 'part number' };
 
 /** The filter field being typed at the end of the search box, with the part of its value typed so far. */
-const typingFilter = () => $('q').value.match(/(?:^|\s)(rev|doc|folder|type|page|modified):("?[^"\s]*)$/i);
+const typingFilter = () => $('q').value.match(/(?:^|\s)(rev|doc|folder|type|page|modified|group|has):("?[^"\s]*)$/i);
 
 /** Lists filter fields, or the values of the field being typed. @param {boolean} [fields] */
 function showFilterPop(fields = false) {
@@ -1125,8 +1151,11 @@ async function runSearch(keepId = 0) {
     const { text: q, filters } = parseFilters($('q').value);
     showChips(filters);
     const t0 = performance.now();
-    const narrowed = scope || filters.some((f) => f.key !== 'page');
-    const r = !q.trim() && filters.length ? filterOnly(filters) : q.trim() ? await call('search', { q, docs: narrowed ? [...documents.values()].filter((m) => inScope(m) && passes(m, filters)).map((m) => m.id) : undefined }) : null;
+    const pf = contentFilter(filters);
+    const narrowed = scope || filters.some((f) => f.key !== 'page' && !CONTENT_KEYS.includes(f.key));
+    const docIds = pf || narrowed ? [...documents.values()].filter((m) => !m.error && inScope(m) && passes(m, filters)).map((m) => m.id) : undefined;
+    if (pf && docIds) await prepareGroups(docIds);
+    const r = !q.trim() && pf ? await call('groupPages', { pf, docs: docIds }) : !q.trim() && filters.length ? filterOnly(filters) : q.trim() ? await call('search', { q, docs: docIds, pf }) : null;
     if (r && filters.some((f) => f.key === 'page')) { r.hits = r.hits.filter((/** @type {Hit} */ h) => pagePasses(pageOf(h.id), filters)); r.total = r.hits.length; }
     if (r) { timed('search', performance.now() - t0); trail(`search, ${r.total} matching pages`); }
     if (again) continue;
@@ -1273,6 +1302,7 @@ function render(keepId = 0) {
   $('q').setAttribute('aria-expanded', String(!!res?.hits.length));
   $('empty').textContent = res && !res.hits.length ? `No results for “${$('q').value.trim()}”${scope ? ` in ${scopeName()}` : ''}.` : '';
   renderTips();
+  renderParts();
   $('sortbar').hidden = !res?.hits.length;
   $('sort').value = sortBy;
   if (!res?.hits.length) { selected = 0; $('types').replaceChildren(); showStatus(); preview(); return; }
@@ -1546,6 +1576,49 @@ async function openDocument(m) {
 }
 
 /** Suggestions shown when a search finds nothing. */
+/** The part numbers, with their names, found on the pages of the results when a group or part filter is on. */
+function renderParts() {
+  const box = $('parts');
+  box.replaceChildren();
+  const rows = /** @type {{name: string, number: string, id: number}[]} */ (res?.parts || []);
+  box.hidden = !rows.length;
+  if (!rows.length) return;
+  const head = document.createElement('div');
+  head.className = 'hd';
+  const h = document.createElement('h2');
+  h.id = 'parts-h';
+  h.textContent = `Part numbers on these pages (${rows.length}${rows.length >= 100 ? '+' : ''})`;
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.textContent = 'Copy all';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(rows.map((r) => `${r.name}\t${r.number}`).join('\n')); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy failed'; }
+    setTimeout(() => { copy.textContent = 'Copy all'; }, 2000);
+  };
+  head.append(h, copy);
+  const ul = document.createElement('ul');
+  ul.className = 'plain';
+  ul.setAttribute('aria-labelledby', 'parts-h');
+  for (const r of rows) {
+    const li = document.createElement('li');
+    const find = document.createElement('button');
+    find.type = 'button';
+    find.className = 'num';
+    find.textContent = r.number;
+    find.title = 'Search for this number everywhere';
+    find.onclick = () => { $('q').value = r.number; $('q').focus(); runSearch(); };
+    const name = document.createElement('span');
+    name.textContent = r.name;
+    const m = byId.get(documentOf(r.id));
+    const where = document.createElement('span');
+    where.className = 'where';
+    where.textContent = `${m ? display(m) : ''} · p. ${pageOf(r.id)}`;
+    li.append(name, find, where);
+    ul.append(li);
+  }
+  box.append(head, ul);
+}
+
 function renderTips() {
   const box = $('tips');
   box.replaceChildren();
@@ -2187,8 +2260,17 @@ async function renderSettings() {
   const dataOk = dataDir ? await granted(dataDir, viewer ? 'read' : 'readwrite') : false;
   $('data-state').textContent = dataDir ? `${dataDir.name} · ${dataOk ? 'Connected' : 'Allow access to use it'}${viewer ? ' · read-only' : ''}` : 'Not chosen yet.';
   $('data').textContent = dataDir ? 'Change DeskLamp folder' : 'Choose DeskLamp folder';
+  $('groups-text').value = groupDefs.map((g) => `${g.name}: ${g.words.join(', ')}`).join('\n');
   await showFolders();
 }
+
+$('groups-save').onclick = async () => {
+  groupDefs = parseGroups($('groups-text').value);
+  flagged.clear();
+  await call('setGroups', { groups: groupDefs });
+  $('groups-note').textContent = groupDefs.length ? `Saved ${groupDefs.length} group${groupDefs.length === 1 ? '' : 's'}. Pages are sorted into them when you next use a group filter.` : 'No groups. Groups are off.';
+  runSearch();
+};
 
 /** Shows or hides the settings page. @param {boolean} on */
 function showSettings(on) {
@@ -2309,6 +2391,7 @@ loadMs = performance.now() - initStart;
 timed('index load from this PC', loadMs);
 
 indexFormat = init.format;
+groupDefs = init.groups || [];
 settings = init.settings; // init clears saved data first if an older, incompatible release made it
 for (const m of await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').getAll())) remember(m);
 folders = new Map(Object.entries((await kvGet('folders')) || ((await kvGet('folder')) ? { '': await kvGet('folder') } : {})));
