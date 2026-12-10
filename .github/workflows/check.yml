@@ -82,6 +82,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft && needs.hold.outputs.major != 'true' }}
     runs-on: ubuntu-latest
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     timeout-minutes: 10
@@ -109,3 +110,9 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           TITLE: ${{ github.event.pull_request.title }}
+      # A merge made with the workflow token starts no push workflows, so start the Pages deploy here.
+      - name: Publish main
+        run: gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

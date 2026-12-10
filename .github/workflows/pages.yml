@@ -1,12 +1,8 @@
 name: Pages
 
-# Publishes main as a website (installable app) on GitHub Pages. Runs from the default branch,
-# after a Check run finishes (merges made with the workflow token do not trigger push events),
-# or by hand.
+# Publishes main as a website (installable app) on GitHub Pages. Started by the Check workflow's
+# merge job after each merge, or by hand.
 on:
-  workflow_run:
-    workflows: [Check]
-    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +14,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
