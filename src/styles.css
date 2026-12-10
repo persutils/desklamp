@@ -256,6 +256,14 @@ header { position: relative; }
 #sortbar[hidden] { display: none; }
 .settings-body a { color: var(--brand-fg); }
 
+/* Window Controls Overlay: keep content below the window buttons and let the empty title bar drag the window. */
+#titlebar { display: none; }
+@media (display-mode: window-controls-overlay) {
+  #titlebar { display: block; position: fixed; left: 0; top: 0; width: 100%; height: env(titlebar-area-height, 0px); app-region: drag; -webkit-app-region: drag; }
+  body { padding-top: env(titlebar-area-height, 0px); }
+}
+
+
 #parts { margin: 0 0 12px; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); }
 #parts[hidden] { display: none; }
 #parts .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
