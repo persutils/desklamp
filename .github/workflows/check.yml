@@ -3,7 +3,7 @@ name: Check
 # Runs once, on the pull request. A passing pull request is merged straight away.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -36,6 +36,31 @@ jobs:
           path: dist/DeskLamp.html
           retention-days: 30
 
+  # A change to the app (src/ or public/) must also change README.md, unless the pull request
+  # carries the no-readme label (fixes and refactors that change nothing the README describes).
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: README updated with app changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          if [ "$AUTHOR" = "dependabot[bot]" ]; then exit 0; fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')
+          if ! grep -qE '^(src|public)/' <<<"$files"; then exit 0; fi
+          if grep -qx 'README.md' <<<"$files"; then exit 0; fi
+          if [[ ",$LABELS," == *",no-readme,"* ]]; then exit 0; fi
+          echo "::error::src/ or public/ changed but README.md did not. Update the matching README section, or add the no-readme label if nothing it describes changed."
+          exit 1
+
   # A major version bump from Dependabot (a different first number, or a different second number
   # below 1.0) is left open for review, since it can change how documents are read.
   hold:
@@ -58,7 +83,7 @@ jobs:
           echo "major=$major" >> "$GITHUB_OUTPUT"
 
   merge:
-    needs: [check, hold]
+    needs: [check, hold, readme]
     if: ${{ !github.event.pull_request.draft && needs.hold.outputs.major != 'true' }}
     runs-on: ubuntu-latest
     permissions:
