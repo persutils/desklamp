@@ -12,9 +12,15 @@ export {};
  *   edge?: {h: [string, number][], f: [string, number][]}, rm?: number, pp?: string, rl?: string}} Diag
  * What was found while reading: edge/rm/pp/rl feed the library profile (masked patterns only, no text).
  */
+/**
+ * One file found by a check. A changed file keeps what it looked like before and after; changedPages is a rough count.
+ * @typedef {{path: string, status: 'new'|'changed'|'removed', pages: number, before?: Version, after?: Version, changedPages?: number}} Change
+ * @typedef {{size: number, modified: number, pages: number, title: string, rev: string}} Version
+ * @typedef {{at: number, added: number, changed: number, removed: number, items: Change[]}} Check
+ */
 /** @typedef {{id: number, tier: number, terms: string[]}} Hit */
 /** @typedef {FileSystemDirectoryHandle & {queryPermission(o: object): Promise<string>, requestPermission(o: object): Promise<string>}} Folder */
-/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, parts?: {name: string, number: string, id: number}[]}} Results */
+/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, matched?: number[], parts?: {name: string, number: string, id: number}[]}} Results */
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const libUrl = (/** @type {string} */ id) => URL.createObjectURL(new Blob([$(id).textContent], { type: 'text/javascript' }));
@@ -318,7 +324,7 @@ async function connect(only) {
   await showAccess();
   if (viewer) return false; // the index is not rebuilt in viewer mode
   let any = false;
-  const total = { at: Date.now(), added: 0, changed: 0, removed: 0 };
+  const total = { at: Date.now(), added: 0, changed: 0, removed: 0, items: /** @type {Change[]} */ ([]) };
   for (const id of only === undefined ? sourceIds() : [only]) {
     const d = folders.get(id);
     if (!d || !(await granted(d, 'read'))) continue;
@@ -330,8 +336,13 @@ async function connect(only) {
     listings.set(id, subfolderCounts(all));
     const f = await sync(all.filter((e) => !isLeftOut(id, e.path)).map((e) => ({ ...e, path: inSource(id, e.path) })), [id]);
     total.added += f.added; total.changed += f.changed; total.removed += f.removed;
+    total.items.push(...f.items);
   }
-  if (any) { lastCheck = total; scheduleSettings(); }
+  if (any) {
+    lastCheck = total;
+    if (total.items.length) { lastChanges = total; kvPut('lastChanges', total); }
+    scheduleSettings();
+  }
   return any;
 }
 
@@ -514,11 +525,12 @@ async function useDataFolder(h) {
  * Brings the index up to date with the given folders: read only new or changed documents (by size and
  * modified time), drop deleted ones. Documents from other folders are left alone.
  * @param {Entry[]} entries @param {string[]} [ids] the sources these files come from
- * @returns {Promise<{added: number, changed: number, removed: number}>}
+ * @returns {Promise<{added: number, changed: number, removed: number, items: Change[]}>}
  */
 async function sync(entries, ids = sourceIds()) {
-  const found = { added: 0, changed: 0, removed: 0 };
+  const found = { added: 0, changed: 0, removed: 0, items: /** @type {Change[]} */ ([]) };
   if (viewer) return found;
+  batch = found.items;
   if (plan?.kind === 'read') plan = null;
   await pulling; // a shared index being loaded may already cover these documents
   const g = gen;
@@ -530,6 +542,7 @@ async function sync(entries, ids = sourceIds()) {
   for (const m of [...documents.values()]) {
     if (ids.includes(sourceOf(m.path)) && !files.has(m.path)) {
       await call('remove', { document: m });
+      batch.push({ path: m.path, status: 'removed', pages: m.pages });
       documents.delete(m.path);
       byId.delete(m.id);
       changed = true;
@@ -558,6 +571,8 @@ async function sync(entries, ids = sourceIds()) {
   return found;
 }
 
+/** Files found new, changed or removed by the check in progress. @type {Change[]} */
+let batch = [];
 // A first read of more than this waits for a go-ahead, since online-only OneDrive files are downloaded when read.
 const BIG_COUNT = 2000, BIG_BYTES = 4 * 1073741824;
 /** @type {Set<string>} sources whose next large read is already approved */ const approved = new Set();
@@ -584,8 +599,55 @@ function subfolderCounts(entries) {
 /** @param {string} text */
 const sourcesNote = (text) => { $('sources-note').textContent = text; };
 
-/** What the last check found, shown in Settings. @type {{at: number, added: number, changed: number, removed: number}|null} */
+/** What the last check found, shown in Settings. @type {Check|null} */
 let lastCheck = null;
+/** The latest check that found anything, kept between visits (only this one, no history). @type {Check|null} */
+let lastChanges = (await kvGet('lastChanges')) || null;
+const fmtBytes = (/** @type {number} */ n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString()} KB`);
+const fmtWhen = (/** @type {number} */ t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** What differs between two versions of a file, in plain words. @param {Change} c @returns {string[]} */
+function changeNotes(c) {
+  const { before: b, after: a } = c;
+  if (!b || !a) return [];
+  const notes = [];
+  if (c.changedPages === 0 && b.pages === a.pages) notes.push('Text unchanged (file saved again)');
+  if (c.changedPages) notes.push(`About ${c.changedPages.toLocaleString()} ${c.changedPages === 1 ? 'page differs' : 'pages differ'}`);
+  if (b.pages !== a.pages) notes.push(`Pages ${b.pages.toLocaleString()} → ${a.pages.toLocaleString()}`);
+  if (b.rev !== a.rev) notes.push(`Revision ${b.rev || 'none'} → ${a.rev || 'none'}`);
+  if (b.title !== a.title) notes.push('Title changed');
+  if (b.size !== a.size) notes.push(`Size ${fmtBytes(b.size)} → ${fmtBytes(a.size)}`);
+  notes.push(`Modified ${fmtWhen(b.modified)} → ${fmtWhen(a.modified)}`);
+  return notes;
+}
+const MAX_LISTED = 100;
+/** Fills the list of files found by the latest check that found any. */
+function showChanges() {
+  const shown = lastCheck?.items.length ? lastCheck : lastChanges;
+  $('changes').hidden = !shown;
+  if (!shown) return;
+  $('changes-count').textContent = shown.items.length.toLocaleString();
+  $('changes-when').textContent = shown === lastCheck ? '' : `From the last check that found changes, ${fmtWhen(shown.at)}.`;
+  $('changes-when').hidden = shown === lastCheck;
+  /** @type {Node[]} */ const out = [];
+  for (const [status, label] of /** @type {const} */ ([['changed', 'Changed'], ['new', 'New'], ['removed', 'Removed']])) {
+    const items = shown.items.filter((c) => c.status === status);
+    if (!items.length) continue;
+    const h = document.createElement('h3');
+    h.textContent = `${label} (${items.length.toLocaleString()})`;
+    const ul = document.createElement('ul');
+    for (const c of items.slice(0, MAX_LISTED)) {
+      const li = document.createElement('li');
+      li.append(shownPath(c.path));
+      const notes = changeNotes(c);
+      if (status === 'new') notes.push(`${c.pages.toLocaleString()} ${c.pages === 1 ? "page" : "pages"}`);
+      for (const n of notes) { const sm = document.createElement('small'); sm.textContent = n; li.append(sm); }
+      ul.append(li);
+    }
+    if (items.length > MAX_LISTED) { const li = document.createElement('li'); li.textContent = `and ${(items.length - MAX_LISTED).toLocaleString()} more`; ul.append(li); }
+    out.push(h, ul);
+  }
+  $('changes-list').replaceChildren(...out);
+}
 /** Plain-language summary of the last check. */
 function checkNote() {
   if (!lastCheck) return '';
@@ -720,7 +782,8 @@ async function readOne(e, w, g) {
   const kept = stripRepeats(pages);
   diag.edge = edgePatterns(pages);
   diag.rm = pages.reduce((n, t, i) => n + t.split('\n').length - kept[i].split('\n').length, 0);
-  await call('add', { document: m, pages: kept });
+  const diff = await call('add', { document: m, pages: kept });
+  if (!m.error) batch.push({ path: m.path, status: old ? 'changed' : 'new', pages: m.pages, ...(old && { before: { size: old.size, modified: old.modified, pages: old.pages, title: old.title, rev: old.rev || '' }, after: { size: m.size, modified: m.modified, pages: m.pages, title: m.title, rev: m.rev || '' }, changedPages: diff?.changedPages ?? 0 }) });
   remember(m);
 }
 
@@ -1060,7 +1123,8 @@ async function prepareGroups(ids) {
 
 /** Results for filters with no search words: the matching documents (or pages, with a page filter), by name. @param {Filter[]} filters @returns {Results|null} */
 function filterOnly(filters) {
-  const docs = [...documents.values()].filter((m) => !m.error && inScope(m) && passes(m, filters)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 100);
+  const all = [...documents.values()].filter((m) => !m.error && passes(m, filters));
+  const docs = all.filter((m) => inScope(m)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 100);
   const asked = filters.some((f) => f.key === 'page');
   /** @type {Hit[]} */
   const hits = [];
@@ -1068,7 +1132,7 @@ function filterOnly(filters) {
     let n = 0;
     for (let p = 1; p <= m.pages && n < 5; p++) if (asked ? pagePasses(p, filters) : p === 1) { hits.push({ id: m.id * PAGE_ID + p, tier: 3, terms: [] }); n++; }
   }
-  return hits.length ? { hits, snippets: {}, pq: { slots: [], words: [], phrase: '' }, total: hits.length } : null;
+  return hits.length ? { hits, snippets: {}, pq: { slots: [], words: [], phrase: '' }, total: hits.length, matched: all.map((m) => m.id) } : null;
 }
 
 /** Suggested values for a filter field, from the documents. @param {string} key @returns {[string, string][]} value and what it means */
@@ -1093,6 +1157,21 @@ const FILTER_HINTS = { rev: 'revision', doc: 'document number', folder: 'folder'
 
 /** The filter field being typed at the end of the search box, with the part of its value typed so far. */
 const typingFilter = () => $('q').value.match(/(?:^|\s)(rev|doc|folder|type|page|modified|group|has):("?[^"\s]*)$/i);
+
+/**
+ * Opens a pop-up menu under its button, left edges aligned, kept inside the window.
+ * @param {HTMLElement} pop @param {HTMLElement} button
+ */
+function placePop(pop, button) {
+  pop.style.left = '0px';
+  const room = /** @type {HTMLElement} */ (pop.offsetParent)?.clientWidth ?? innerWidth;
+  pop.style.left = `${Math.max(16, Math.min(button.offsetLeft, room - pop.offsetWidth - 16))}px`;
+  pop.style.top = `${button.offsetTop + button.offsetHeight + 4}px`;
+}
+addEventListener('resize', () => {
+  if (!$('filter-pop').hidden) placePop($('filter-pop'), $('addfilter'));
+  if (!$('scope-pop').hidden) placePop($('scope-pop'), $('scope'));
+});
 
 /** Lists filter fields, or the values of the field being typed. @param {boolean} [fields] */
 function showFilterPop(fields = false) {
@@ -1123,6 +1202,7 @@ function showFilterPop(fields = false) {
     });
   }
   pop.hidden = false;
+  placePop(pop, $('addfilter'));
   $('addfilter').setAttribute('aria-expanded', 'true');
 }
 /** @param {boolean} [focus] */
@@ -1152,15 +1232,21 @@ async function runSearch(keepId = 0) {
     showChips(filters);
     const t0 = performance.now();
     const pf = contentFilter(filters);
-    const narrowed = scope || filters.some((f) => f.key !== 'page' && !CONTENT_KEYS.includes(f.key));
-    const docIds = pf || narrowed ? [...documents.values()].filter((m) => !m.error && inScope(m) && passes(m, filters)).map((m) => m.id) : undefined;
-    if (pf && docIds) await prepareGroups(docIds);
-    const r = !q.trim() && pf ? await call('groupPages', { pf, docs: docIds }) : !q.trim() && filters.length ? filterOnly(filters) : q.trim() ? await call('search', { q, docs: docIds, pf }) : null;
+    const byFilter = filters.some((f) => f.key !== 'page' && !CONTENT_KEYS.includes(f.key));
+    const ids = (/** @type {(m: Doc) => boolean} */ keep) => [...documents.values()].filter(keep).map((m) => m.id);
+    if (pf) await prepareGroups(ids((m) => !m.error && inScope(m) && passes(m, filters)));
+    const r = !q.trim() && pf ? await call('groupPages', { pf, docs: ids((m) => !m.error && inScope(m) && passes(m, filters)) }) : !q.trim() && filters.length ? filterOnly(filters) : q.trim() ? await call('search', {
+      q,
+      docs: byFilter ? ids((m) => passes(m, filters)) : undefined,
+      scoped: scope ? ids((m) => inScope(m)) : undefined,
+      pf,
+    }) : null;
     if (r && filters.some((f) => f.key === 'page')) { r.hits = r.hits.filter((/** @type {Hit} */ h) => pagePasses(pageOf(h.id), filters)); r.total = r.hits.length; }
     if (r) { timed('search', performance.now() - t0); trail(`search, ${r.total} matching pages`); }
     if (again) continue;
     const keep = keepId && r?.hits.findIndex((/** @type {Hit} */ h) => h.id === keepId);
     res = r;
+    if (!$('scope-pop').hidden) fillScope(true);
     if (!keepId) { expanded.clear(); copies.clear(); }
     render(keep && keep > 0 ? keepId : 0);
   } while (again);
@@ -1651,13 +1737,30 @@ function renderStart() {
   const terms = recents('recentSearches');
   box.hidden = !!res || !(pinned.length || docs.length || terms.length);
   if (box.hidden) return;
-  /** @type {[string, Doc[]][]} */
-  const sections = [['Pinned', /** @type {Doc[]} */ (pinned)], ['Recently opened', /** @type {Doc[]} */ (docs)]];
-  for (const [title, list] of sections) {
-    if (!list.length) continue;
+  /** @type {[string, Doc[], string][]} */
+  const sections = [['Pinned', /** @type {Doc[]} */ (pinned), 'pinnedDocs'], ['Recently opened', /** @type {Doc[]} */ (docs), 'recentDocs']];
+  /** A section heading with its own button to clear that list only. @param {string} title @param {string} key */
+  const heading = (title, key) => {
     const h = document.createElement('h2');
-    h.textContent = title;
-    box.append(h);
+    h.append(title);
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'clear';
+    clear.textContent = 'Clear';
+    clear.setAttribute('aria-label', `Clear ${title.toLowerCase()}`);
+    clear.onclick = () => {
+      saveRecents(key, []);
+      renderStart();
+      fillRecentSearches();
+      (box.hidden ? $('q') : box.querySelector('button.clear') || $('q')).focus();
+      trail(`cleared ${title.toLowerCase()}`);
+    };
+    h.append(clear);
+    return h;
+  };
+  for (const [title, list, key] of sections) {
+    if (!list.length) continue;
+    box.append(heading(title, key));
     for (const m of list) {
       if (!m) continue;
       const b = document.createElement('button');
@@ -1673,9 +1776,7 @@ function renderStart() {
     }
   }
   if (terms.length) {
-    const h = document.createElement('h2');
-    h.textContent = 'Recent searches';
-    box.append(h);
+    box.append(heading('Recent searches', 'recentSearches'));
     const chips = document.createElement('div');
     chips.className = 'chips';
     for (const term of terms) {
@@ -1707,23 +1808,33 @@ function setScope(sc) {
   runSearch();
 }
 
-function fillScope() {
+/** @param {boolean} [keepFocus] keep the focused row focused when the counts change */
+function fillScope(keepFocus = false) {
   const pop = $('scope-pop');
+  const at = keepFocus ? [...pop.querySelectorAll('button')].indexOf(/** @type {any} */ (document.activeElement)) : -1;
   pop.replaceChildren();
+  // With words or filters typed, count only the documents that match, and leave out folders with none.
+  const found = res?.matched ? new Set(res.matched) : null;
   const h = document.createElement('h2');
   h.textContent = 'Search in';
   pop.append(h);
-  const docsIn = (/** @type {{src: string, dir: string}|null} */ sc) => [...documents.values()].filter((m) => inScope(m, sc)).length;
+  const docsIn = (/** @type {{src: string, dir: string}|null} */ sc) => [...documents.values()].filter((m) => inScope(m, sc) && (!found || found.has(m.id))).length;
   const same = (/** @type {{src: string, dir: string}|null} */ a, /** @type {{src: string, dir: string}|null} */ b) => (a?.src ?? null) === (b?.src ?? null) && (a?.dir ?? '') === (b?.dir ?? '');
   const add = (/** @type {string} */ text, /** @type {{src: string, dir: string}|null} */ sc, /** @type {boolean} */ kid) => {
+    const count = docsIn(sc);
+    if (found && !count && sc && !same(sc, scope)) return;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = kid ? 'item kid' : 'item';
     b.setAttribute('aria-current', String(same(sc, scope)));
-    b.append(text);
+    const lab = document.createElement('span');
+    lab.className = 't';
+    lab.textContent = text;
+    b.title = text;
+    b.append(lab);
     const n = document.createElement('span');
     n.className = 'n';
-    n.textContent = `${docsIn(sc)}`;
+    n.textContent = `${count}`;
     b.append(n);
     b.onclick = () => { if (same(sc, scope)) closeScope(); else setScope(sc); };
     pop.append(b);
@@ -1742,8 +1853,10 @@ function fillScope() {
     if (here.length) add(here.join(' › '), scope, true);
     for (const k of [...kids].sort((x, y) => x.localeCompare(y))) add(k, { src: scope.src, dir: scope.dir ? `${scope.dir}/${k}` : k }, true);
   }
+  if (!pop.hidden) placePop(pop, $('scope'));
+  if (at >= 0) (pop.querySelectorAll('button')[at] || pop.querySelector('button[aria-current="true"]'))?.focus();
 }
-function openScope() { fillScope(); $('scope-pop').hidden = false; $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
+function openScope() { fillScope(); $('scope-pop').hidden = false; placePop($('scope-pop'), $('scope')); $('scope').setAttribute('aria-expanded', 'true'); /** @type {HTMLElement|null} */ (document.querySelector('#scope-pop button[aria-current="true"]'))?.focus(); }
 function closeScope() { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); $('scope').focus(); }
 $('scope').onclick = () => ($('scope-pop').hidden ? openScope() : closeScope());
 addEventListener('mousedown', (e) => { if (!$('scope-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#scope-pop, #scope')) { $('scope-pop').hidden = true; $('scope').setAttribute('aria-expanded', 'false'); } });
@@ -2237,6 +2350,7 @@ async function renderSettings() {
   ]);
   const r = reading;
   $('reading-note').textContent = r ? `Reading documents: ${r.done} of ${r.total}. You can keep searching meanwhile.` : `The index is up to date with the folders that are allowed on this PC. ${checkNote()}`.trim();
+  showChanges();
   $('problems-count').textContent = probs.length.toLocaleString();
   $('problems-none').hidden = probs.length > 0;
   $('problems-list').replaceChildren(...probs.map((m) => {
