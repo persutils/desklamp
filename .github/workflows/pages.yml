@@ -69,5 +69,5 @@ jobs:
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "Failed again: $RUN_URL"
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "The deploy failed after one retry: $RUN_URL. Re-run with the workflow's manual trigger (Run workflow), not Re-run jobs."
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "The deploy failed after one retry: $RUN_URL. Re-run with Run workflow, not Re-run jobs."
           fi

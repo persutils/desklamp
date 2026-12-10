@@ -42,6 +42,7 @@
     <div id="boot" class="wait big" role="status"><span>Loading the index…</span><div class="bar indeterminate" aria-hidden="true"><i></i></div></div>
     <div id="start" hidden></div>
     <div id="filters" aria-label="Search filters"></div>
+    <div id="parts" role="region" aria-label="Part numbers" hidden></div>
     <div id="sortbar" hidden><label>Sort by <select id="sort"><option value="best">Best match</option><option value="newest">Newest</option><option value="name">Name</option></select></label></div>
     <div id="types" role="toolbar" aria-label="Document types"></div>
     <div id="results" role="listbox" aria-label="Results"></div>
@@ -104,6 +105,13 @@
       <p class="hint">The OneDrive folder this page is in. The saved index is kept there, so other PCs are ready in seconds.</p>
       <p id="data-state"></p>
       <div class="row"><button id="data">Choose DeskLamp folder</button></div>
+    </section>
+    <section aria-labelledby="s-groups">
+      <h2 id="s-groups">Groups</h2>
+      <p class="hint">Groups let you search only inside certain kinds of content, such as a parts list. One group per line: a name, a colon, then the headings that start it, separated by commas. A group runs from its heading to the next numbered heading. Use it as <code>group:Parts</code>; <code>has:part</code> finds pages with a part number. Saved on this PC only.</p>
+      <label for="groups-text">Groups</label>
+      <textarea id="groups-text" rows="4" spellcheck="false" placeholder="Parts: parts list, spare parts&#10;Equipment: tools, special tools&#10;Materials: consumables, materials"></textarea>
+      <div class="row"><button id="groups-save">Save groups</button> <span id="groups-note" class="hint" role="status"></span></div>
     </section>
     <section aria-labelledby="s-search">
       <h2 id="s-search">Search health</h2>

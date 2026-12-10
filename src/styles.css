@@ -263,6 +263,17 @@ header { position: relative; }
   body { padding-top: env(titlebar-area-height, 0px); }
 }
 
+
+#parts { margin: 0 0 12px; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); }
+#parts[hidden] { display: none; }
+#parts .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#parts h2 { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0; }
+#parts ul { max-height: 220px; overflow-y: auto; margin: 4px 0 0; padding: 0; list-style: none; }
+#parts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 4px 0; border-top: 1px solid var(--stroke2); }
+#parts .num { min-height: 24px; padding: 0 6px; border: 0; background: transparent; color: var(--brand-fg); font: 13px/20px Consolas, "Cascadia Mono", monospace; text-decoration: underline; }
+#parts .where { grid-column: 1 / -1; font-size: 12px; line-height: 16px; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-body textarea { display: block; width: 100%; max-width: 560px; box-sizing: border-box; margin: 4px 0 8px; padding: 8px; font: inherit; background: var(--bg1); color: var(--fg1); border: 1px solid var(--stroke1); border-radius: var(--r-md); }
+@media (forced-colors: active) { #parts { border: 1px solid CanvasText; } }
 #changes { margin: 12px 0; }
 #changes-list { max-height: 320px; overflow-y: auto; }
 #changes-list h3 { margin: 12px 0 4px; font-size: 14px; line-height: 20px; }

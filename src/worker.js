@@ -130,6 +130,36 @@ async function texts(ids) {
   while (docCache.size > 150) docCache.delete(/** @type {number} */ (docCache.keys().next().value));
   return out;
 }
+/** Groups of pages by heading, set in Settings. Kept on this PC only. @type {{name: string, words: string[]}[]} */
+let groups = [];
+/** Per document, the group flags of its pages (see pageFlags). Rebuilt from the stored text when missing. @type {Map<number, Uint8Array>} */
+const flagCache = new Map();
+/** Makes sure the flags of these documents are worked out. @param {number[]} ids */
+async function ensureFlags(ids) {
+  for (const d of ids) {
+    if (flagCache.has(d)) continue;
+    await texts([d * PAGE_ID + 1]);
+    flagCache.set(d, pageFlags(docCache.get(d) || [], groups));
+  }
+}
+/**
+ * Whether a page passes the group filters: any of the named groups, and a part number if asked.
+ * @param {number} id @param {{groups: string[], part: boolean}} pf
+ */
+function pagePasses(id, pf) {
+  const m = Math.floor(id / PAGE_ID);
+  const f = flagCache.get(m)?.[id - m * PAGE_ID - 1] ?? 0;
+  const mask = pf.groups.reduce((a, n) => a | (1 << groups.findIndex((g) => g.name.toLowerCase().startsWith(n.toLowerCase()))), 0);
+  return (!pf.groups.length || (f & mask & 127) !== 0) && (!pf.part || (f & PART_BIT) !== 0);
+}
+/** The part numbers with names on the first pages of the hits. @param {number[]} ids @returns {Promise<{name: string, number: string, id: number}[]>} */
+async function partsOn(ids) {
+  const t = await texts(ids.slice(0, 40));
+  /** @type {Map<string, {name: string, number: string, id: number}>} */
+  const out = new Map();
+  for (const id of ids.slice(0, 40)) for (const r of partRows(t.get(id) ?? '')) if (out.size < 100 && !out.has(`${r.number}|${r.name}`)) out.set(`${r.number}|${r.name}`, { ...r, id });
+  return [...out.values()];
+}
 /** Recently read documents (their page text), so typing another letter does not read them again. @type {Map<number, string[]>} */
 const docCache = new Map();
 
@@ -137,6 +167,7 @@ const handlers = {
   async init() {
     opens = new Map((await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('opens'))) || []);
     settings = { fixes: {}, typeNames: {}, ...(await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('settings'))) };
+    groups = (await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('groups'))) || [];
     const format = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('format'));
     await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('changelog')); // left by older releases
     try {
@@ -151,12 +182,12 @@ const handlers = {
         });
         indexes = new Map();
         for (const [id, packed] of saved) indexes.set(id, Index.loadJSON(await gunzip(packed), OPTIONS));
-        return { pages: pageCount(), settings, format: FORMAT };
+        return { pages: pageCount(), settings, groups, format: FORMAT };
       }
-      if (format === 7 && (await migrateSingle())) return { pages: pageCount(), settings, format: FORMAT };
+      if (format === 7 && (await migrateSingle())) return { pages: pageCount(), settings, groups, format: FORMAT };
     } catch { /* rebuild below */ }
     await handlers.reset();
-    return { pages: 0, settings, format: FORMAT };
+    return { pages: 0, settings, groups, format: FORMAT };
   },
 
   /**
@@ -177,6 +208,8 @@ const handlers = {
       discard(old);
     }
     docCache.clear();
+    flagCache.delete(document.id);
+    if (old) flagCache.delete(old.id);
     const packed = await gzip(JSON.stringify(pages));
     await tx(db, ['pages', 'documents'], 'readwrite', (t) => {
       const s = t.objectStore('pages');
@@ -193,6 +226,7 @@ const handlers = {
   async remove({ document }) {
     discard(document);
     docCache.clear();
+    flagCache.delete(document.id);
     await tx(db, ['pages', 'documents'], 'readwrite', (t) => {
       t.objectStore('pages').delete(document.id);
       t.objectStore('documents').delete(document.path);
@@ -203,6 +237,7 @@ const handlers = {
   async reset() {
     indexes = new Map();
     docCache.clear();
+    flagCache.clear();
     await tx(db, ['pages', 'documents', 'kv'], 'readwrite', (t) => {
       t.objectStore('pages').clear();
       t.objectStore('documents').clear();
@@ -346,6 +381,31 @@ const handlers = {
   },
 
 
+  /** Saves the groups (see parseGroups). @param {{groups: {name: string, words: string[]}[]}} a */
+  async setGroups({ groups: g }) {
+    groups = g;
+    flagCache.clear();
+    await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').put(g, 'groups'));
+    return groups;
+  },
+
+  /** Works out the group flags of some documents ahead of a search, so the page can show progress. @param {{ids: number[]}} a */
+  async prepare({ ids }) { await ensureFlags(ids); },
+
+  /**
+   * Pages in the given documents that pass the group filters, for a search with no words.
+   * @param {{pf: {groups: string[], part: boolean}, docs: number[], limit?: number}} a
+   */
+  async groupPages({ pf, docs, limit = 300 }) {
+    await ensureFlags(docs);
+    const hits = [];
+    for (const d of docs) {
+      const n = flagCache.get(d)?.length ?? 0;
+      for (let p = 1; p <= n && hits.length < limit; p++) if (pagePasses(d * PAGE_ID + p, pf)) hits.push({ id: d * PAGE_ID + p, tier: 3, terms: /** @type {string[]} */ ([]) });
+    }
+    return { hits, snippets: {}, pq: { slots: [], words: [], phrase: '' }, total: hits.length, parts: await partsOn(hits.map((h) => h.id)) };
+  },
+
   /** @param {{documentId: number}} a */
   async opened({ documentId }) {
     opens.set(documentId, (opens.get(documentId) || 0) + 1);
@@ -356,9 +416,9 @@ const handlers = {
    * Ranks pages: exact phrase first, then pages with every word, then any word.
    * Within a tier: MiniSearch's score (rare words and title matches count more),
    * nudged up for documents opened often.
-   * @param {{q: string, limit?: number, docs?: number[], scoped?: number[]}} a
+   * @param {{q: string, limit?: number, docs?: number[], scoped?: number[], pf?: {groups: string[], part: boolean}}} a
    */
-  async search({ q, limit = 300, docs, scoped }) {
+  async search({ q, limit = 300, docs, scoped, pf }) {
     const allowed = docs && new Set(docs);
     const pq = parseQuery(q);
     if (!pq.slots.length) return { hits: [], pq };
@@ -390,7 +450,11 @@ const handlers = {
       const inFolder = new Set(scoped);
       for (const id of [...acc.keys()]) if (!inFolder.has(Math.floor(id / PAGE_ID))) acc.delete(id);
     }
-    const list = [...acc.values()].sort((a, b) => b.slots - a.slots || b.score - a.score);
+    let list = [...acc.values()].sort((a, b) => b.slots - a.slots || b.score - a.score);
+    if (pf) {
+      await ensureFlags([...new Set(list.map((h) => Math.floor(h.id / PAGE_ID)))]);
+      list = list.filter((h) => pagePasses(h.id, pf));
+    }
     const top = list.slice(0, 200);
     const tx1 = await texts(top.map((h) => h.id));
     const literal = n > 1 || pq.phrase !== pq.words[0];
@@ -434,7 +498,7 @@ const handlers = {
     /** @type {Record<number, {h: string, hm: number[][], t: string, m: number[][]}>} */
     const snippets = {};
     for (const h of want) snippets[h.id] = snippet(tx1.get(h.id) ?? tx2.get(h.id) ?? '', { ...pq, terms: h.terms });
-    return { hits, snippets, pq, total: list.length, matched };
+    return { hits, snippets, pq, total: list.length, matched, ...(pf && { parts: await partsOn(hits.map((h) => h.id)) }) };
   },
 
   /** @param {{q: string, hits: {id: number, terms: string[]}[]}} a */
