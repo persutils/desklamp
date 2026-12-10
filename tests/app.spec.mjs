@@ -197,10 +197,10 @@ test('running headers and footers are not indexed, but real content is', async (
   await ready(page);
   for (const q of ['uncontrolled when printed', 'property of example corporation']) {
     await search(page, q);
-    expect(await topHit(page), q).not.toContain('Pump Servicing');
+    expect(await topHit(page), q).not.toContain('Cooler Servicing');
   }
-  await search(page, 'manifold bolts');
-  expect(await topHit(page)).toBe('Pump Servicing.pdf p3');
+  await search(page, 'lid bolts');
+  expect(await topHit(page)).toBe('Cooler Servicing.pdf p3');
 });
 
 test('snippets show the heading above the match and keep line breaks, without footer text', async ({ page }) => {
@@ -233,7 +233,7 @@ test('every keyboard character can be typed without errors', async ({ page }) =>
   const errors = await ready(page);
   const chars = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
   for (const c of chars) {
-    for (const q of [c, `pump${c}`, `${c}45`, `${c}${c}${c}`]) {
+    for (const q of [c, `unit${c}`, `${c}45`, `${c}${c}${c}`]) {
       await page.locator('#q').fill(q);
       await expect(page.locator('#results')).toHaveAttribute('data-q', q.trim() ? q : '');
     }
@@ -246,7 +246,7 @@ test('makes no network requests and is locked against them', async ({ page }) =>
   const requests = [];
   page.on('request', (r) => { if (!/^(file|blob|data):/.test(r.url())) requests.push(r.url()); });
   await ready(page);
-  await search(page, 'pump');
+  await search(page, 'oscillator');
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /connect-src 'none'/);
   expect(requests).toEqual([]);
 });
@@ -256,10 +256,10 @@ test('keyboard: arrows move, Enter opens the page, Ctrl+C copies, Esc clears', a
   await search(page, '45-1120');
   await expect(page.locator('#results .top .opt')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Control+c');
-  expect(await page.evaluate(() => window.copied)).toEqual(['HP-200 Hydraulic Pump Overhaul (Hydraulic Pump HP-200), page 2']);
+  expect(await page.evaluate(() => window.copied)).toEqual(['OU-200 Oscillator Unit Refurbishment (Oscillator Unit OU-200), page 2']);
   await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')]);
   expect(await page.evaluate(() => window.opened)).toEqual([expect.stringMatching(/^blob:.*#page=2$/)]);
-  await search(page, 'gear');
+  await search(page, 'bracket');
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.opt[aria-selected="true"]')).not.toHaveClass(/top/);
   await expect(page.locator('#q')).toHaveAttribute('aria-activedescendant', /^r\d+/);
@@ -270,8 +270,8 @@ test('keyboard: arrows move, Enter opens the page, Ctrl+C copies, Esc clears', a
 
 test('shows 2 pages per document and "Show all" expands in place', async ({ page }) => {
   await ready(page);
-  await search(page, 'gear');
-  const group = page.locator('.group[data-path="Landing Gear.pdf"]:not(.top)');
+  await search(page, 'bracket');
+  const group = page.locator('.group[data-path="Shelf Bracket.pdf"]:not(.top)');
   await expect(group.locator('.opt:not(.more)')).toHaveCount(2);
   await expect(group.locator('.more')).toHaveText('Show 5 more pages');
   await group.locator('.more').click();
@@ -280,26 +280,26 @@ test('shows 2 pages per document and "Show all" expands in place', async ({ page
 });
 
 test('copies of one document in another folder are folded under the first and can be shown', async ({ page }) => {
-  const copy = join(dir, 'Documents', 'Older', 'Hydraulic Pump HP-200.pdf');
-  writeDocuments(join(dir, 'Documents'), { 'Older/Hydraulic Pump HP-200.pdf': DOCS['Hydraulic Pump HP-200.pdf'] });
+  const copy = join(dir, 'Documents', 'Older', 'Oscillator Unit OU-200.pdf');
+  writeDocuments(join(dir, 'Documents'), { 'Older/Oscillator Unit OU-200.pdf': DOCS['Oscillator Unit OU-200.pdf'] });
   extraDocuments = 1;
   try {
     await ready(page);
     await search(page, '45-1120');
-    await expect(page.locator('#results .group:not(.top)[data-path="Older/Hydraulic Pump HP-200.pdf"]')).toHaveCount(0);
+    await expect(page.locator('#results .group:not(.top)[data-path="Older/Oscillator Unit OU-200.pdf"]')).toHaveCount(0);
     const also = page.locator('#results .also');
     await expect(also).toHaveCount(1);
     await expect(also).toContainText('Also in');
     await expect(also).toContainText('Older');
     await also.click();
     await expect(page.locator('#results .also')).toHaveCount(0);
-    await expect(page.locator('#results [data-path="Older/Hydraulic Pump HP-200.pdf"]')).toHaveCount(1);
+    await expect(page.locator('#results [data-path="Older/Oscillator Unit OU-200.pdf"]')).toHaveCount(1);
   } finally { extraDocuments = 0; rmSync(copy, { force: true }); }
 });
 
 test('the preview shows where the document is and copies that location', async ({ page }) => {
   await ready(page);
-  await search(page, 'MS28775-228');
+  await search(page, 'DX40112-228');
   const crumb = page.locator('#pv-head nav[aria-label="File location"]');
   await expect(crumb).toContainText('›');
   await expect(crumb.locator('[aria-current="page"]')).toHaveText(/\.pdf$/);
@@ -314,21 +314,21 @@ test('search can be limited to one folder, and the location breadcrumb sets it',
   await expect(page.locator('#results .group').first()).toBeVisible();
   await page.locator('#scope').click();
   await page.locator('#scope-pop button.item').nth(1).click();
-  await search(page, 'harness');
+  await search(page, 'bundle');
   await page.locator('#scope-pop button.item', { hasText: /^sub/ }).click();
   await expect(page.locator('#scope-name')).toHaveText('sub');
   await search(page, 'check');
   await expect(page.locator('#empty')).toHaveText('No results for “check” in sub.');
   await page.keyboard.press('Escape');
   await expect(page.locator('#scope-pop')).toBeHidden();
-  await search(page, 'harness');
-  await expect(page.locator('#results .top')).toHaveAttribute('data-path', 'sub/Electrical Wiring.pdf');
+  await search(page, 'bundle');
+  await expect(page.locator('#results .top')).toHaveAttribute('data-path', 'sub/Cable Layout.pdf');
   await page.locator('#scope').click();
   await page.locator('#scope-pop button.item', { hasText: /^Everything/ }).click();
   await expect(page.locator('#scope-name')).toHaveText('Everything');
   await search(page, 'check');
   await expect(page.locator('#empty')).toHaveText('');
-  await search(page, 'harness');
+  await search(page, 'bundle');
   await page.locator('#pv-head .crumb button.seg', { hasText: 'sub' }).click();
   await expect(page.locator('#scope-name')).toHaveText('sub');
 });
@@ -336,16 +336,16 @@ test('search can be limited to one folder, and the location breadcrumb sets it',
 test('recent searches and opened documents are offered again, and can be cleared', async ({ page }) => {
   await ready(page);
   await expect(page.locator('#start')).toBeHidden();
-  await search(page, 'MS28775-228');
+  await search(page, 'DX40112-228');
   await page.locator('#q').press('Enter');
   await page.locator('#q').fill('');
   await expect(page.locator('#results')).toHaveAttribute('data-q', '');
   await expect(page.locator('#start h2')).toHaveText(['Recently openedClear', 'Recent searchesClear']);
   await expect(page.locator('#start .doc')).toHaveCount(1);
   await page.locator('#q').focus();
-  await expect(page.locator('#recent-pop .term')).toHaveText(['MS28775-228']);
+  await expect(page.locator('#recent-pop .term')).toHaveText(['DX40112-228']);
   await page.locator('#recent-pop .term').click();
-  await expect(page.locator('#q')).toHaveValue('MS28775-228');
+  await expect(page.locator('#q')).toHaveValue('DX40112-228');
   await expect(page.locator('#results .top')).toBeVisible();
   await page.locator('#q').fill('');
   await page.locator('#recent-pop .rm').click();
@@ -354,7 +354,7 @@ test('recent searches and opened documents are offered again, and can be cleared
 
 test('each recent list on the start screen is cleared on its own', async ({ page }) => {
   await ready(page);
-  await search(page, 'MS28775-228');
+  await search(page, 'DX40112-228');
   await page.locator('#q').press('Enter');
   await page.getByRole('button', { name: 'Pin', exact: true }).click();
   await page.locator('#q').fill('');
@@ -373,11 +373,11 @@ test('the search in counts follow the search words, and folders without matches 
   await page.locator('#scope').click();
   await page.locator('#scope-pop button.item').nth(1).click();
   await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toBeVisible();
-  await search(page, 'harness');
+  await search(page, 'bundle');
   await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toContainText('1');
   await search(page, 'zzzzqqqq');
   await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toHaveCount(0);
-  await search(page, 'harness');
+  await search(page, 'bundle');
   await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toBeVisible();
   await page.locator('#q').fill('');
   await expect(page.locator('#scope-pop button.item', { hasText: /^sub/ })).toBeVisible();
@@ -421,13 +421,13 @@ test('Ctrl+K jumps to the search box, and an empty search suggests what to try',
   await search(page, 'zzzzqqqq');
   await expect(page.locator('#tips')).toContainText('Check the spelling');
   await expect(page.locator('#tips')).not.toContainText('only one folder');
-  await search(page, 'pump');
+  await search(page, 'oscillator');
   await expect(page.locator('#tips')).toBeHidden();
 });
 
 test('a document can be pinned to the start screen, and its reference copied', async ({ page }) => {
   await ready(page);
-  await search(page, 'MS28775-228');
+  await search(page, 'DX40112-228');
   await page.getByRole('button', { name: 'Copy reference' }).click();
   expect(await page.evaluate(() => window.copied.at(-1))).toMatch(/, page 3$/);
   await page.getByRole('button', { name: 'Pin', exact: true }).click();
@@ -440,7 +440,7 @@ test('a document can be pinned to the start screen, and its reference copied', a
 
 test('steps through the matching pages of a document with a counter', async ({ page }) => {
   await ready(page);
-  await search(page, 'gear');
+  await search(page, 'bracket');
   const status = page.locator('#pv-head .match-nav [role="status"]');
   await expect(status).toHaveText(/^Match 1 of \d+$/);
   const total = Number((await status.textContent()).split(' of ')[1]);
@@ -471,8 +471,8 @@ test('results can be sorted by name or by newest', async ({ page }) => {
 
 test('preview draws the page and highlights the words', async ({ page }) => {
   await ready(page);
-  await search(page, 'MS28775-228');
-  await expect(page.locator('#pv-head')).toContainText('HP-200 Hydraulic Pump Overhaul, page 3');
+  await search(page, 'DX40112-228');
+  await expect(page.locator('#pv-head')).toContainText('OU-200 Oscillator Unit Refurbishment, page 3');
   await expect(page.locator('#results .top .p')).toHaveText('p. 3');
   await expect(page.locator('#pv-canvas')).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
@@ -511,7 +511,7 @@ test('lists problem documents', async ({ page }) => {
   await page.locator('#problems summary').click();
   await expect(page.locator('#problems-list li')).toHaveText([
     'broken.pdf: could not be read',
-    'Hydraulic Pump HP-200.pdf: 1 of 6 pages have no text',
+    'Oscillator Unit OU-200.pdf: 1 of 6 pages have no text',
     'Scanned Sheet.pdf: no searchable text (scanned images); search cannot find anything in it',
   ]);
 });
@@ -528,7 +528,7 @@ async function copiedDetails(page) {
 
 test('copied details have debug info and state, without any document words', async ({ page }) => {
   await ready(page);
-  await search(page, 'hydraulic');
+  await search(page, 'oscillator');
   const report = await copiedDetails(page);
   for (const heading of ['Summary', 'Debug info', 'Timings', 'Recent actions']) expect(report).toContain(`== ${heading}`);
   expect(report).toMatch(/browser: .*Chromium/);
@@ -540,17 +540,17 @@ test('copied details have debug info and state, without any document words', asy
   expect(report).not.toContain('== Errors and warnings');
   expect(report).toMatch(/startup until ready: 1x/);
   expect(report).toMatch(/search, \d+ matching pages/);
-  expect(report).not.toContain('search, hydraulic');
+  expect(report).not.toContain('search, oscillator');
   // Neither the file names, the search word nor any document text may appear.
-  expect(report).not.toMatch(/broken\.pdf|hydraulic|pump|HP-200/i);
+  expect(report).not.toMatch(/broken\.pdf|oscillator|OU-200/i);
 });
 
 test('copied details keep error types but mask error words', async ({ page }) => {
   await ready(page);
   await page.evaluate(() => {
-    console.error(new TypeError('Cannot read secret-search-term of Hydraulic-Pump.pdf'));
-    console.warn('Warning: could not open "Pump Document HP-200.pdf" for term pressure');
-    setTimeout(() => { throw new RangeError('Boom pumpword'); }, 0);
+    console.error(new TypeError('Cannot read secret-search-term of Oscillator-Unit.pdf'));
+    console.warn('Warning: could not open "Oscillator Document OU-200.pdf" for term pressure');
+    setTimeout(() => { throw new RangeError('Boom oscillatorword'); }, 0);
   });
   await page.waitForFunction(() => document.readyState === 'complete');
   await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
@@ -558,7 +558,7 @@ test('copied details keep error types but mask error words', async ({ page }) =>
   expect(report).toContain('== Errors and warnings');
   expect(report).toMatch(/error: TypeError \[Words\]/);
   expect(report).toMatch(/uncaught: RangeError \[Words\]/);
-  expect(report).not.toMatch(/secret|pump|pressure|HP-200/i);
+  expect(report).not.toMatch(/secret|oscillator|pressure|OU-200/i);
 });
 
 test('remembers the index after reopening, and re-reads only changed documents', async ({ page }) => {
@@ -567,14 +567,14 @@ test('remembers the index after reopening, and re-reads only changed documents',
   await ready(page, folder);
   await page.reload();
   await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
-  await search(page, 'hydraulic pump');
-  expect(await topHit(page)).toBe('Hydraulic Pump HP-200.pdf p1');
+  await search(page, 'oscillator unit');
+  expect(await topHit(page)).toBe('Oscillator Unit OU-200.pdf p1');
 
   // Change one document, remove another, add a new one, then check the folder again.
-  writeFileSync(join(folder, 'Valve Assembly.pdf'), makePdf([['Check Valve Assembly'], ['Revised spring P/N 88-4400']], 'Check Valve Assembly'));
-  utimesSync(join(folder, 'Valve Assembly.pdf'), new Date(), new Date(Date.now() + 5000));
-  rmSync(join(folder, 'Landing Gear.pdf'));
-  writeFileSync(join(folder, 'New Document.pdf'), makePdf([['Brake caliper rebuild']], 'Brakes'));
+  writeFileSync(join(folder, 'Hinge Assembly.pdf'), makePdf([['Cabinet Hinge Assembly'], ['Revised spring P/N 88-4400']], 'Cabinet Hinge Assembly'));
+  utimesSync(join(folder, 'Hinge Assembly.pdf'), new Date(), new Date(Date.now() + 5000));
+  rmSync(join(folder, 'Shelf Bracket.pdf'));
+  writeFileSync(join(folder, 'New Document.pdf'), makePdf([['Toaster lever rebuild']], 'Toasters'));
   // The stand-in folder is not remembered across a reload, so it is chosen again.
   await changeOnDisk(page, folder);
   await openSettings(page);
@@ -585,13 +585,13 @@ test('remembers the index after reopening, and re-reads only changed documents',
   await expect(page.locator('#progress')).toBeEmpty();
   await expect(page.locator('#count')).toContainText(`${READABLE} documents, `);
   await search(page, '88-4400');
-  expect(await topHit(page)).toBe('Valve Assembly.pdf p2');
+  expect(await topHit(page)).toBe('Hinge Assembly.pdf p2');
   await search(page, '77-3300');
   await expect(page.locator('#results .opt')).toHaveCount(0);
-  await search(page, 'caliper');
+  await search(page, 'toaster');
   expect(await topHit(page)).toBe('New Document.pdf p1');
-  await search(page, 'landing');
-  await expect(page.locator('.group[data-path="Landing Gear.pdf"]')).toHaveCount(0);
+  await search(page, 'shelf');
+  await expect(page.locator('.group[data-path="Shelf Bracket.pdf"]')).toHaveCount(0);
 });
 
 test('a documents folder is checked again by itself when the browser reports a change, and not for other files', async ({ page }) => {
@@ -604,14 +604,14 @@ test('a documents folder is checked again by itself when the browser reports a c
   const errors = await ready(page, folder);
   expect(await page.evaluate(() => window.watchCallbacks.length)).toBe(1);
   const report = (type, name) => page.evaluate(([t, n]) => window.watchCallbacks.forEach((cb) => cb([{ type: t, relativePathComponents: [n], changedHandle: { kind: 'file', name: n } }])), [type, name]);
-  writeFileSync(join(folder, 'New Document.pdf'), makePdf([['Brake caliper rebuild']], 'Brakes'));
+  writeFileSync(join(folder, 'New Document.pdf'), makePdf([['Toaster lever rebuild']], 'Toasters'));
   await changeOnDisk(page, folder);
   await report('appeared', 'notes.txt'); // not a document: nothing is checked
   await page.waitForTimeout(4500);
   await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
   await report('appeared', 'New Document.pdf');
   await expect(page.locator('#count')).toContainText(`${READABLE + 1} documents`, { timeout: 30000 });
-  await search(page, 'caliper');
+  await search(page, 'toaster');
   expect(await topHit(page)).toContain('New Document.pdf');
   expect(errors).toEqual([]);
 });
@@ -667,7 +667,7 @@ test('several documents folders are searched together and can be removed', async
   await search(a, 'gasket torque');
   expect(await topHit(a)).toBe('Extra:Gasket Guide.pdf p1');
   await search(a, '45-1120');
-  expect(await topHit(a)).toBe('Hydraulic Pump HP-200.pdf p2');
+  expect(await topHit(a)).toBe('Oscillator Unit OU-200.pdf p2');
   // Removing a folder drops its documents.
   await openSettings(a);
   const rm = a.locator('#folders-list li').nth(1).getByRole('button', { name: /^Remove/ });
@@ -678,7 +678,7 @@ test('several documents folders are searched together and can be removed', async
   await search(a, 'gasket torque');
   await expect(a.locator('#results .group[data-path^="Extra:"]')).toHaveCount(0);
   await search(a, '45-1120');
-  expect(await topHit(a)).toBe('Hydraulic Pump HP-200.pdf p2');
+  expect(await topHit(a)).toBe('Oscillator Unit OU-200.pdf p2');
   expect(errors).toEqual([]);
 });
 
@@ -708,8 +708,8 @@ test('an index saved before there was one per source is reused without reading d
   await page.reload();
   await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
   expect(await page.evaluate(() => window.progress.some((p) => p.includes('Reading documents')))).toBe(false);
-  await search(page, 'hydraulic pump');
-  expect(await topHit(page)).toBe('Hydraulic Pump HP-200.pdf p1');
+  await search(page, 'oscillator unit');
+  expect(await topHit(page)).toBe('Oscillator Unit OU-200.pdf p1');
   const keys = await page.evaluate(async () => {
     const db = await new Promise((resolve) => { const r = indexedDB.open('desklamp', 2); r.onsuccess = () => resolve(r.result); });
     return new Promise((resolve) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => resolve(r.result.filter((k) => /^(index|format)/.test(k))); });
@@ -744,31 +744,31 @@ test('an index of several sources saved the old way is rebuilt from the stored t
   await search(reopened, 'gasket torque');
   expect(await topHit(reopened)).toBe('Extra:Gasket Guide.pdf p1');
   await search(reopened, '45-1120');
-  expect(await topHit(reopened)).toBe('Hydraulic Pump HP-200.pdf p2');
+  expect(await topHit(reopened)).toBe('Oscillator Unit OU-200.pdf p2');
 });
 
 test('shows the name from the first page, and corrections are kept and searchable', async ({ page }) => {
   await ready(page);
-  await search(page, 'accumulator servicing');
+  await search(page, 'cylinder servicing');
   expect(await topHit(page)).toBe('DOC-11-GD-0008.pdf p1');
-  await expect(page.locator('#results .top h2')).toHaveText('Hydraulic Accumulator Servicing');
-  await search(page, 'nitrogen');
+  await expect(page.locator('#results .top h2')).toHaveText('Storage Cylinder Servicing');
+  await search(page, 'argon');
   await expect(page.locator('#results .top .p')).toHaveText('p. 2');
-  await expect(page.locator('#results .top .s')).toHaveText('≈ 2 Precharge');
+  await expect(page.locator('#results .top .s')).toHaveText('≈ 2 Prefill');
   await expect(page.locator('#results .top .loc')).toHaveText('DOC-11-GD-0008');
   await page.keyboard.press('F2');
-  await page.locator('#edit-title').fill('Accumulator precharge card');
+  await page.locator('#edit-title').fill('Cylinder prefill card');
   await page.locator('#edit-rev').fill('C');
   await page.locator('#edit-typename').fill('Document');
   await page.locator('#edit button[value="save"]').click();
-  await expect(page.locator('#results .top h2')).toHaveText('Accumulator precharge card');
+  await expect(page.locator('#results .top h2')).toHaveText('Cylinder prefill card');
   await expect(page.locator('#results .top .rev')).toHaveText('Rev C');
-  await search(page, 'precharge card');
+  await search(page, 'prefill card');
   expect(await topHit(page)).toMatch(/^DOC-11-GD-0008\.pdf p/);
   await page.reload();
   await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
-  await search(page, 'nitrogen');
-  await expect(page.locator('#results .top h2')).toHaveText('Accumulator precharge card');
+  await search(page, 'argon');
+  await expect(page.locator('#results .top h2')).toHaveText('Cylinder prefill card');
   await expect(page.locator('#results .top .rev')).toHaveText('Rev C');
 });
 
@@ -857,17 +857,17 @@ test('detects headings, revision, titles and printed pages from varied layouts',
   await search(page, 'gauge bravo procedure');
   await expect(page.locator('#results .top .p')).toContainText('p. 2 (4)');
   // A revision field on the cover line is not part of the title.
-  await search(page, 'spindle valve reseating');
-  await expect(page.locator('#results .top h2')).toContainText('Valve Overhaul');
+  await search(page, 'drawer runner realignment');
+  await expect(page.locator('#results .top h2')).toContainText('Drawer Refit');
   await expect(page.locator('#results .top h2')).not.toContainText('Revision');
   // Bare numbers and bracketed labels are not headings; a number alone on its line joins the next line.
-  await search(page, 'turbine casing');
-  await expect(page.locator('#results .top .s')).toContainText('Casing Inspection');
+  await search(page, 'fan housing');
+  await expect(page.locator('#results .top .s')).toContainText('Housing Inspection');
   await expect(page.locator('#results .top .s')).not.toContainText('NOTE');
-  await search(page, 'manifold clamps');
+  await search(page, 'frame clamps');
   await expect(page.locator('#results .top .s')).toContainText('3 Gasket Removal');
   // "n/N" footers are used when they keep a steady offset, even if N is not the document's length.
-  await search(page, 'sensor flange calibration three');
+  await search(page, 'sensor mount calibration three');
   await expect(page.locator('#results .top .p')).toContainText('p. 3 (5)');
 });
 
@@ -912,9 +912,9 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     });
     await ready(page);
     await expect(page.locator('#pv-canvas')).toBeHidden();
-    await search(page, 'MS28775-228');
+    await search(page, 'DX40112-228');
     await expect(page.locator('#pv-canvas')).toBeVisible();
-    await search(page, 'hydraulic');
+    await search(page, 'oscillator');
     const before = await page.locator('#pv-head').textContent();
     await page.keyboard.press('ArrowDown');
     // The preview switches to the next page; then let a number of frames pass so a blank canvas would be seen.
@@ -966,7 +966,7 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   // One document changed, one removed, one added: only those are read.
   await page.evaluate(([s]) => {
     window.docs['Gasket Guide.pdf'].t = 5000;
-    delete window.docs['Landing Gear.pdf'];
+    delete window.docs['Shelf Bracket.pdf'];
     window.docs['Seal Guide.pdf'] = { b64: s, t: 1000 };
   }, [seal]);
   await page.locator('#folders-list li').getByRole('button', { name: /^Check for changes/ }).click();
@@ -979,12 +979,12 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   await expect(list).toContainText('New (1)');
   await expect(list).toContainText('Seal Guide.pdf');
   await expect(list).toContainText('Removed (1)');
-  await expect(list).toContainText('Landing Gear.pdf');
+  await expect(list).toContainText('Shelf Bracket.pdf');
   expect(await page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await page.keyboard.press('Escape');
   await search(page, 'orange lubricant');
   expect(await topHit(page)).toBe('Seal Guide.pdf p1');
-  await expect(page.locator('.group[data-path="Landing Gear.pdf"]')).toHaveCount(0);
+  await expect(page.locator('.group[data-path="Shelf Bracket.pdf"]')).toHaveCount(0);
 
   // Rebuild asks first, then reads every document again.
   await openSettings(page);
@@ -1031,7 +1031,7 @@ test('a folder that contains an existing source merges it without reading its do
   const root = {
     Library: library,
     Reference: { 'Gasket Guide.pdf': makePdf([['Gasket torque sequence', 'Tighten in a star pattern']], 'Gasket Guide').toString('base64') },
-    Photos: { 'Brake Notes.pdf': makePdf([['Brake caliper rebuild']], 'Brakes').toString('base64') },
+    Photos: { 'Toaster Notes.pdf': makePdf([['Toaster lever rebuild']], 'Toasters').toString('base64') },
   };
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -1059,7 +1059,7 @@ test('a folder that contains an existing source merges it without reading its do
   await page.keyboard.press('Escape');
   await expect(page.locator('#count')).toContainText(`${readable.length + 2} documents`);
   await search(page, '45-1120');
-  expect(await topHit(page)).toBe('Cloud:Library/Hydraulic Pump HP-200.pdf p2');
+  expect(await topHit(page)).toBe('Cloud:Library/Oscillator Unit OU-200.pdf p2');
   await search(page, 'gasket torque');
   expect(await topHit(page)).toBe('Cloud:Reference/Gasket Guide.pdf p1');
 
@@ -1071,15 +1071,15 @@ test('a folder that contains an existing source merges it without reading its do
   await page.keyboard.press('Escape');
   await page.locator('#q').fill('');
   await expect(page.locator('#count')).toContainText(`${readable.length + 1} documents`);
-  await search(page, 'caliper');
+  await search(page, 'toaster');
   await expect(page.locator('#results .opt')).toHaveCount(0);
   await openSettings(page);
   await page.getByRole('checkbox', { name: 'Include Photos' }).check();
   await page.keyboard.press('Escape');
   await page.locator('#q').fill('');
   await expect(page.locator('#count')).toContainText(`${readable.length + 2} documents`);
-  await search(page, 'caliper');
-  expect(await topHit(page)).toBe('Cloud:Photos/Brake Notes.pdf p1');
+  await search(page, 'toaster');
+  expect(await topHit(page)).toBe('Cloud:Photos/Toaster Notes.pdf p1');
 
   // A folder inside a source is already included.
   await openSettings(page);
@@ -1144,7 +1144,7 @@ test('a saved folder that is already allowed previews at once, before the folder
   await page.evaluate(() => localStorage.setItem('slow', '1'));
 
   await page.reload();
-  await search(page, 'MS28775-228');
+  await search(page, 'DX40112-228');
   await expect(page.locator('#pv-head')).not.toContainText('Reconnect the folder', { timeout: 4000 });
   await expect(page.locator('#pv-canvas')).toBeVisible({ timeout: 4000 });
   await expect(page.locator('#pv-head')).not.toContainText('Reconnect the folder');
@@ -1190,7 +1190,7 @@ test('part numbers and groups are found from headings, with names, and filter re
   const rows = await page.locator('#parts li').evaluateAll((l) => l.map((x) => x.querySelector('span')?.textContent + '|' + x.querySelector('.num')?.textContent));
   expect(rows).toEqual(expect.arrayContaining(['Zephyr filter cartridge|ZP-4410-02', 'Zephyr drive belt|ZP-5520', 'Zephyr seal kit|ZP-6630']));
   expect(rows.some((r) => r.includes('TL-22'))).toBe(false);
-  // Pages: spare parts page 3 and page 4 before the next numbered heading (the seal kit line); not the maintenance line.
+  // Pages: spare parts page 3 and page 4 before the next numbered heading (the seal kit line); not the upkeep line.
   expect((await page.locator('#results .opt:not(.more) .p').allInnerTexts()).sort()).toEqual(['p. 3', 'p. 4']);
   await search(page, 'group:equipment');
   expect(await page.locator('#parts .num').allInnerTexts()).toEqual(['TL-2201', 'TL-2202']);
@@ -1205,7 +1205,7 @@ test('part numbers and groups are found from headings, with names, and filter re
 test('placeholder shapes clear once content is shown and stop animating with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = await ready(page);
-  await search(page, 'pump');
+  await search(page, 'oscillator');
   await expect(page.locator('#results-sk')).toBeHidden();
   await expect(page.locator('#list')).not.toHaveAttribute('aria-busy', 'true');
   await page.locator('#settings-open').click();
@@ -1227,10 +1227,10 @@ test('"Open with" on a PDF searches for that document, and the new-search shortc
     Object.defineProperty(window, 'launchQueue', { configurable: true, value: { setConsumer: (cb) => { window.launched = cb; } } });
   });
   const errors = await ready(page);
-  await page.evaluate(() => window.launched({ files: [{ kind: 'file', getFile: async () => new File([''], 'Hydraulic Pump HP-200.pdf') }], targetURL: location.href }));
-  await expect(page.locator('#q')).toHaveValue('Hydraulic Pump HP-200');
-  await expect(page.locator('#results')).toHaveAttribute('data-q', 'Hydraulic Pump HP-200');
-  expect(await topHit(page)).toBe('Hydraulic Pump HP-200.pdf p1');
+  await page.evaluate(() => window.launched({ files: [{ kind: 'file', getFile: async () => new File([''], 'Oscillator Unit OU-200.pdf') }], targetURL: location.href }));
+  await expect(page.locator('#q')).toHaveValue('Oscillator Unit OU-200');
+  await expect(page.locator('#results')).toHaveAttribute('data-q', 'Oscillator Unit OU-200');
+  expect(await topHit(page)).toBe('Oscillator Unit OU-200.pdf p1');
   await openSettings(page);
   await page.evaluate(() => window.launched({ files: [], targetURL: `${location.href.split('?')[0]}?new=1` }));
   await expect(page.locator('#settings')).toBeHidden();
