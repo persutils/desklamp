@@ -317,7 +317,9 @@ async function connect(only) {
     if (!d || !(await granted(d, 'read'))) continue;
     any = true;
     $('progress').textContent = 'Checking for new or changed documents…';
+    const t0 = performance.now();
     const all = await listFolder(d);
+    timed(`list ${all.length} files`, performance.now() - t0);
     listings.set(id, subfolderCounts(all));
     const f = await sync(all.filter((e) => !isLeftOut(id, e.path)).map((e) => ({ ...e, path: inSource(id, e.path) })), [id]);
     total.added += f.added; total.changed += f.changed; total.removed += f.removed;
@@ -403,7 +405,9 @@ async function offerMerge(h) {
   if (!children.length) return false;
   sourcesNote(`Checking "${h.name}"…`);
   $('setup').hidden = true;
+  const t0 = performance.now();
   const entries = await listFolder(h);
+  timed(`list ${entries.length} files`, performance.now() - t0);
   const fresh = entries.filter((e) => {
     const c = children.find(([, prefix]) => e.path.startsWith(prefix));
     if (!c) return true;
