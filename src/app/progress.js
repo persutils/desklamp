@@ -132,16 +132,7 @@ function problemDocuments() {
 }
 
 /** Puts text on the clipboard. @param {string} text */
-async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.append(ta);
-    ta.select();
-    document.execCommand('copy');
-    ta.remove();
-  }
-}
+const copyText = (text) => navigator.clipboard.writeText(text);
 
 /** Lines for the troubleshooting copy: counts and states only, no document text, file names or search words. */
 async function stateLines() {
