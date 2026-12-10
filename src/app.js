@@ -1318,7 +1318,7 @@ const RECENT_MAX = 8;
 /** @param {string} key @returns {string[]} */
 function recents(key) { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } }
 /** @param {string} key @param {string[]} list */
-function saveRecents(key, list) { try { localStorage.setItem(key, JSON.stringify(list.slice(0, RECENT_MAX))); } catch { /* storage unavailable */ } }
+function saveRecents(key, list, max = RECENT_MAX) { try { localStorage.setItem(key, JSON.stringify(list.slice(0, max))); } catch { /* storage unavailable */ } }
 /** @param {string} key @param {string} value */
 function remember2(key, value) { if (value) saveRecents(key, [value, ...recents(key).filter((x) => x !== value)]); }
 const rememberSearch = () => remember2('recentSearches', $('q').value.trim());
@@ -1398,15 +1398,19 @@ function renderTips() {
 function renderStart() {
   const box = $('start');
   box.replaceChildren();
-  const docs = recents('recentDocs').map((p) => documents.get(p)).filter((m) => !!m);
+  const pinned = recents('pinnedDocs').map((p) => documents.get(p)).filter((m) => !!m);
+  const docs = recents('recentDocs').map((p) => documents.get(p)).filter((m) => !!m && !pinned.includes(m));
   const terms = recents('recentSearches');
-  box.hidden = !!res || !(docs.length || terms.length);
+  box.hidden = !!res || !(pinned.length || docs.length || terms.length);
   if (box.hidden) return;
-  if (docs.length) {
+  /** @type {[string, Doc[]][]} */
+  const sections = [['Pinned', /** @type {Doc[]} */ (pinned)], ['Recently opened', /** @type {Doc[]} */ (docs)]];
+  for (const [title, list] of sections) {
+    if (!list.length) continue;
     const h = document.createElement('h2');
-    h.textContent = 'Recently opened';
+    h.textContent = title;
     box.append(h);
-    for (const m of docs) {
+    for (const m of list) {
       if (!m) continue;
       const b = document.createElement('button');
       b.type = 'button';
@@ -1566,6 +1570,17 @@ async function preview() {
     rb.onclick = () => rename(h);
     $('pv-head').append(rb);
   }
+  const ref = document.createElement('button');
+  ref.textContent = 'Copy reference';
+  ref.title = 'Copy the document name and page number, to share with a colleague (Ctrl+C in the results)';
+  ref.onclick = async () => { await copyText(`${display(m)} (${m.name.replace(/\.pdf$/i, '')}), page ${pageOf(h.id)}`); ref.textContent = 'Copied'; setTimeout(() => { ref.textContent = 'Copy reference'; }, 1500); };
+  const pin = document.createElement('button');
+  const isPinned = () => recents('pinnedDocs').includes(m.path);
+  const pinLabel = () => { pin.textContent = isPinned() ? 'Unpin' : 'Pin'; pin.setAttribute('aria-pressed', String(isPinned())); };
+  pin.title = 'Keep this document on the start screen';
+  pin.onclick = () => { saveRecents('pinnedDocs', isPinned() ? recents('pinnedDocs').filter((p) => p !== m.path) : [m.path, ...recents('pinnedDocs')], 20); pinLabel(); };
+  pinLabel();
+  $('pv-head').append(ref, pin);
   const e = files.get(m.path);
   const src = sourceOf(m.path), root = folders.get(src);
   // The list of files may not be ready yet (or a viewer has none), so a document is also found by its path in a folder that is already allowed.
