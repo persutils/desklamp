@@ -74,33 +74,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.run_number }}
-
-  # Publishes the page as a website (installable app) on GitHub Pages.
-  pages:
-    needs: merge
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: VERSION="v1.$RUN" DATE="$(date -u +%F)" npm run build
-        env:
-          RUN: ${{ github.run_number }}
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: dist/site
-      - id: deploy
-        uses: actions/deploy-pages@v5
