@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 
@@ -12,9 +12,8 @@ let base = '';
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     const name = (req.url ?? '/').split('?')[0].replace(/^\/$/, '/index.html').slice(1);
-    const file = join(SITE, name);
-    if (!existsSync(file)) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { 'content-type': TYPES[name.split('.').pop() ?? ''] ?? 'text/plain' }).end(readFileSync(file));
+    if (!readdirSync(SITE).includes(name)) { res.writeHead(404).end(); return; } // only files directly in the site folder
+    res.writeHead(200, { 'content-type': TYPES[name.split('.').pop() ?? ''] ?? 'text/plain' }).end(readFileSync(join(SITE, name)));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', () => r(0)));
   base = `http://localhost:${/** @type {any} */ (server.address()).port}`;
