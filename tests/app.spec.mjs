@@ -118,6 +118,18 @@ async function openSettings(page) {
   await expect(page.locator('#settings')).toBeVisible();
 }
 
+test('a background refresh of Settings leaves a folder control that is being used alone', async ({ page }) => {
+  const errors = await ready(page);
+  await openSettings(page);
+  const rm = page.locator('#folders-list li').first().getByRole('button', { name: /^Remove/ });
+  await rm.click();
+  await expect(rm).toContainText('from the index?');
+  // Let the page refresh Settings itself, as it does while documents are being read.
+  await page.evaluate(() => new Promise((done) => { document.getElementById('q').dispatchEvent(new Event('input')); setTimeout(done, 1200); }));
+  await expect(page.locator('#folders-list li').first().getByRole('button', { name: /from the index\?/ })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 /** @param {import('@playwright/test').Page} page @param {string} q */
 async function search(page, q) {
   await page.locator('#q').fill(q);
