@@ -26,17 +26,15 @@
   <p id="banner" role="status" hidden></p>
 </header>
 <main>
-  <section id="setup" hidden>
-    <h1>Set up DeskLamp on this PC</h1>
-    <p>Two folders, once per PC. Nothing leaves this PC except the index file DeskLamp saves in its own folder.</p>
-    <p>If DeskLamp's folder was shared with you as read-only, choose it in step 1 and skip step 2. You will be asked for the documents folder only when you open or preview a result.</p>
-    <ol>
-      <li><b>DeskLamp's folder</b>, the OneDrive folder this page is in. The index is kept there, so other PCs are ready in seconds.
-        <br><button id="pick-data" class="accent">Choose DeskLamp's folder</button> <span id="data-done" hidden>✓</span></li>
-      <li><b>Documents folder.</b> New or changed documents are read in the background; you can search meanwhile. You can add more folders later with Documents folders.
-        <br><button id="pick" class="accent">Choose documents folder</button>
-        <label id="pick-old-wrap">or the older way, which asks every visit: <input id="pick-old" type="file" webkitdirectory></label></li>
-    </ol>
+  <section id="setup" aria-labelledby="setup-h" hidden>
+    <h1 id="setup-h">Welcome to DeskLamp</h1>
+    <p class="lead">Search your documents on this PC, including part numbers. DeskLamp works offline and never connects to the internet.</p>
+    <div class="card">
+      <h2>Add your documents</h2>
+      <p>Pick any folder, from one small folder up to a whole OneDrive. DeskLamp reads the documents in the background and shows its progress, and you can search meanwhile. More folders can be added in Settings, under Sources.</p>
+      <button id="pick" class="accent">Choose documents folder</button>
+      <p id="pick-unsupported" role="alert" hidden>This browser can't choose folders. Open DeskLamp in Microsoft Edge or Google Chrome.</p>
+    </div>
   </section>
   <section id="list" aria-label="Results">
     <div id="boot" class="wait big" role="status"><span>Loading the index…</span><div class="bar indeterminate" aria-hidden="true"><i></i></div></div>
@@ -80,7 +78,6 @@
       <div class="row">
         <button id="reindex">Reindex new and changed documents</button>
         <button id="rebuild">Rebuild from scratch</button>
-        <span id="viewer-note" hidden>Viewing shared library <button id="viewer-leave" title="Forget the shared folder on this PC and go back to setup">Stop viewing</button></span>
       </div>
       <details id="problems">
         <summary id="s-prob">Documents with problems (<span id="problems-count">0</span>)</summary>
@@ -93,13 +90,11 @@
       <p class="hint">Search covers every source below. Pick any folder, from one small folder up to a whole OneDrive. A folder that contains sources you already added merges them into one, and documents already read are never read again. DeskLamp never connects to the internet, so it cannot read a web link.</p>
       <p id="sources-note" class="hint" role="status"></p>
       <div id="sources-plan" class="plan" role="group" hidden></div>
-      <p id="folders-viewer" class="hint" hidden>DeskLamp's folder is read-only for you, so the list of folders is managed by the person who shared it. For each name, choose your own copy of that folder so pages can be shown and opened.</p>
       <p id="folders-empty" class="hint">No folders yet.</p>
       <ul id="folders-list" class="plain"></ul>
       <div class="row">
         <button type="button" id="add-folder">Add documents folder</button>
         <button id="reconnect" hidden>Allow folder access</button>
-        <label id="recheck-wrap" hidden>Check folder <input id="recheck" type="file" webkitdirectory></label>
       </div>
       <h3>DeskLamp folder</h3>
       <p class="hint">The OneDrive folder this page is in. The saved index is kept there, so other PCs are ready in seconds.</p>
