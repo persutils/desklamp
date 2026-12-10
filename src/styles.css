@@ -303,3 +303,6 @@ header { position: relative; }
 .sk-page .sk.block { height: 140px; margin: 12px 0; }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; background-image: none; } }
 @media (forced-colors: active) { .sk { forced-color-adjust: none; background: GrayText; opacity: .3; background-image: none; animation: none; } }
+
+/* Moving between search and Settings fades over Fluent's fast duration; the page skips it when less motion is asked for. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 150ms; animation-timing-function: var(--ease); }

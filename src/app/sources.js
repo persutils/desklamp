@@ -180,5 +180,5 @@ function showPlan() {
   box.hidden = false;
   box.replaceChildren(h, list, row);
   box.setAttribute('aria-labelledby', 'plan-h');
-  if (fresh) { showSettings(true); h.focus(); }
+  if (fresh) showSettings(true).then(() => h.focus());
 }

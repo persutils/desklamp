@@ -79,11 +79,13 @@ $('groups-save').onclick = async () => {
 
 /** Shows or hides the settings page. @param {boolean} on */
 function showSettings(on) {
-  if (settingsOpen() === on) return;
-  document.body.dataset.view = on ? 'settings' : '';
-  $('settings').hidden = !on;
-  trail(on ? 'open settings' : 'close settings');
-  if (on) { if (!$('tiles-search').children.length) { skeletonTiles('tiles-search', 3); skeletonTiles('tiles-pc', 3); } renderSettings(); $('settings-h').focus(); } else { $('q').focus(); schedulePreview(); }
+  if (settingsOpen() === on) return Promise.resolve();
+  return changeScreen(() => {
+    document.body.dataset.view = on ? 'settings' : '';
+    $('settings').hidden = !on;
+    trail(on ? 'open settings' : 'close settings');
+    if (on) { if (!$('tiles-search').children.length) { skeletonTiles('tiles-search', 3); skeletonTiles('tiles-pc', 3); } renderSettings(); $('settings-h').focus(); } else { $('q').focus(); schedulePreview(); }
+  });
 }
 $('settings-open').onclick = () => showSettings(true);
 $('settings-back').onclick = () => showSettings(false);

@@ -181,3 +181,15 @@ function skeletonTiles(id, n) {
   }));
   $(id).setAttribute('aria-busy', 'true');
 }
+
+/**
+ * Runs a change of screen inside a View Transition (a short cross-fade) where the browser has them and the person has not
+ * asked for less motion; otherwise it runs right away. Resolves once the change has been made. @param {() => void} change
+ * @returns {Promise<void>}
+ */
+function changeScreen(change) {
+  const start = /** @type {any} */ (document).startViewTransition;
+  if (!start || matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return Promise.resolve(); }
+  return start.call(document, change).updateCallbackDone.catch(() => {});
+}
+
