@@ -30,11 +30,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Test page
         run: npm test
-      - uses: actions/upload-artifact@v7
-        with:
-          name: DeskLamp
-          path: dist/DeskLamp.html
-          retention-days: 30
 
   # A change to the app (src/ or public/) must also change README.md, unless the pull request
   # carries the no-readme label (fixes and refactors that change nothing the README describes).
