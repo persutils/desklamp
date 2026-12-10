@@ -301,7 +301,7 @@ const keepFolders = () => { scheduleSettings(); return kvPut('folders', Object.f
 async function setSources(ids, exclude = settings.exclude, merged = settings.merged) {
   settings = await call('setSources', { sources: ids, exclude, merged });
   await pushIndex();
-  showFolders();
+  showFolders(true);
 }
 
 /**
@@ -327,7 +327,7 @@ async function useFolder(h, id) {
   await keepFolders();
   $('setup').hidden = true;
   if ((!sourceIds().includes(id) || !settings.sources)) await setSources([...new Set([...sourceIds(), id])]);
-  else showFolders();
+  else showFolders(true);
   if (!dataDir) { const d = await findSub(h, /desk\s*lamp/i); if (d) await useDataFolder(d); }
   await connect(id);
 }
@@ -389,7 +389,7 @@ async function offerMerge(h) {
   while (taken.includes(n > 1 ? `${base} ${n}` : base)) n++;
   plan = { kind: 'merge', h, id: n > 1 ? `${base} ${n}` : base, children, kept, count: fresh.length, bytes: fresh.reduce((t, e) => t + e.size, 0), names: children.map(([k]) => sourceLabel(k)) };
   sourcesNote('');
-  showFolders();
+  showFolders(true);
   return true;
 }
 
@@ -510,7 +510,7 @@ async function sync(entries, ids = sourceIds()) {
     if (!approved.delete(key)) {
       plan = { kind: 'read', ids, entries, count: todo.length, bytes };
       setWait('plan', `${todo.length.toLocaleString()} documents are waiting for your go-ahead (Settings).`, null, { bar: false });
-      showFolders();
+      showFolders(true);
       return found;
     }
   }
@@ -2002,8 +2002,15 @@ async function highlight(page, vp, dpr, h) {
 
 // ---- Folders dialog ----
 /** Lists the documents folders with what each needs on this PC. */
-async function showFolders() {
+/** True while the person is working inside the folder list (focus in it), so a background refresh must not rebuild it. */
+const folderListBusy = () => $('folders-list').contains(document.activeElement);
+let foldersStale = false;
+let foldersRun = 0;
+/** @param {boolean} [force] rebuild even while the list is in use (after an action the person just took) */
+async function showFolders(force = false) {
   const ul = $('folders-list');
+  if (!force && folderListBusy()) { foldersStale = true; return; }
+  const run = ++foldersRun;
   const rows = [];
   for (const id of sourceIds()) {
     const d = folders.get(id);
@@ -2031,7 +2038,7 @@ async function showFolders() {
     if (d && !ok) choose.classList.add('accent');
     choose.setAttribute('aria-label', `${choose.textContent}: ${sourceLabel(id)}`);
     choose.onclick = async () => {
-      if (d && !ok) { declined.delete(d); await askNext(); showFolders(); return; }
+      if (d && !ok) { declined.delete(d); await askNext(); showFolders(true); return; }
       await chooseFolder(id);
     };
     const rm = document.createElement('button');
@@ -2061,6 +2068,9 @@ async function showFolders() {
     if (sub) li.append(sub);
     rows.push(li);
   }
+  // A newer refresh started while folders were being checked, or the person moved into the list: drop this one.
+  if (run !== foldersRun || (!force && folderListBusy())) { if (run === foldersRun) foldersStale = true; return; }
+  foldersStale = false;
   ul.replaceChildren(...rows);
   $('folders-empty').hidden = rows.length > 0;
   showPlan();
@@ -2380,7 +2390,9 @@ function scheduleSettings() {
   settingsTimer = window.setTimeout(() => { settingsTimer = 0; renderSettings(); }, 300);
 }
 
+let settingsRun = 0;
 async function renderSettings() {
+  const run = ++settingsRun;
   const all = [...documents.values()];
   const pages = all.reduce((s, m) => s + m.pages, 0);
   const probs = problemDocuments();
@@ -2404,6 +2416,7 @@ async function renderSettings() {
   const timing = (/** @type {string} */ k) => median(timings[k]);
   const search = timing('search');
   const est = await navigator.storage?.estimate?.().catch(() => null);
+  if (run !== settingsRun) return; // a newer refresh is already painting
   tiles('tiles-search', [
     ['Index load time', loadMs ? `${(loadMs / 1000).toFixed(1)} s` : '–', 'at startup'],
     ['Typical search', search === undefined ? '–' : `${search} ms`, search === undefined ? 'search to measure' : 'median this session'],
@@ -2420,6 +2433,8 @@ async function renderSettings() {
   if (document.activeElement !== $('groups-text')) $('groups-text').value = groupDefs.map((g) => `${g.name}: ${g.words.join(', ')}`).join('\n');
   await showFolders();
 }
+// Catch up with changes held back while the person was working in the folder list.
+$('folders-list').addEventListener('focusout', () => setTimeout(() => { if (foldersStale && !folderListBusy()) showFolders(); }, 0));
 
 $('groups-save').onclick = async () => {
   groupDefs = parseGroups($('groups-text').value);
@@ -2551,7 +2566,7 @@ if (!('showDirectoryPicker' in window)) {
   $('pick-unsupported').hidden = false;
 }
 if (!folders.size && !documents.size && !files.size) $('setup').hidden = false;
-await showFolders();
+await showFolders(true);
 await showAccess();
 showStatus();
 $('boot').remove();

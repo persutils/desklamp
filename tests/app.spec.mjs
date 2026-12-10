@@ -172,6 +172,18 @@ async function openSettings(page) {
   await expect(page.locator('#settings')).toBeVisible();
 }
 
+test('a background refresh of Settings leaves a folder control that is being used alone', async ({ page }) => {
+  const errors = await ready(page);
+  await openSettings(page);
+  const rm = page.locator('#folders-list li').first().getByRole('button', { name: /^Remove/ });
+  await rm.click();
+  await expect(rm).toContainText('from the index?');
+  // Let the page refresh Settings itself, as it does while documents are being read.
+  await page.evaluate(() => new Promise((done) => { document.getElementById('q').dispatchEvent(new Event('input')); setTimeout(done, 1200); }));
+  await expect(page.locator('#folders-list li').first().getByRole('button', { name: /from the index\?/ })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 /** @param {import('@playwright/test').Page} page @param {string} q */
 async function search(page, q) {
   await page.locator('#q').fill(q);
@@ -929,8 +941,11 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     await search(page, 'MS28775-228');
     await expect(page.locator('#pv-canvas')).toBeVisible();
     await search(page, 'hydraulic');
+    const before = await page.locator('#pv-head').textContent();
     await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(1000);
+    // The preview switches to the next page; then let a number of frames pass so a blank canvas would be seen.
+    await expect(page.locator('#pv-head')).not.toHaveText(before ?? '');
+    await page.evaluate(() => new Promise((done) => { let n = 0; const f = () => (++n < 60 ? requestAnimationFrame(f) : done(undefined)); requestAnimationFrame(f); }));
     expect(await page.evaluate(() => /** @type {any} */ (window).blankSeen)).toBe(0);
   });
 }

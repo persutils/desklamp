@@ -36,9 +36,30 @@ jobs:
           path: dist/DeskLamp.html
           retention-days: 30
 
+  # A major version bump from Dependabot (a different first number, or a different second number
+  # below 1.0) is left open for review, since it can change how documents are read.
+  hold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      major: ${{ steps.title.outputs.major }}
+    steps:
+      - id: title
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          major=false
+          re='from v?([0-9]+)\.?([0-9]*)[^ ]* to v?([0-9]+)\.?([0-9]*)'
+          if [ "$AUTHOR" = "dependabot[bot]" ] && [[ "$TITLE" =~ $re ]]; then
+            fa=${BASH_REMATCH[1]}; fb=${BASH_REMATCH[2]:-0}; ta=${BASH_REMATCH[3]}; tb=${BASH_REMATCH[4]:-0}
+            if [ "$fa" != "$ta" ] || { [ "$fa" = 0 ] && [ "$fb" != "$tb" ]; }; then major=true; fi
+          fi
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+
   merge:
-    needs: check
-    if: ${{ !github.event.pull_request.draft }}
+    needs: [check, hold]
+    if: ${{ !github.event.pull_request.draft && needs.hold.outputs.major != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
