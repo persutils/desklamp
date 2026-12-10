@@ -99,8 +99,8 @@ jobs:
       - run: VERSION="v1.$RUN" DATE="$(date -u +%F)" npm run build
         env:
           RUN: ${{ github.run_number }}
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
