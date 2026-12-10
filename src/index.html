@@ -18,6 +18,7 @@
       aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus>
     <button id="scope" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="scope-pop"><span class="lbl">Search in</span> <b id="scope-name">Everything</b> ▾</button>
   </div>
+  <div id="recent-pop" role="group" aria-label="Recent searches" hidden></div>
   <div id="scope-pop" role="dialog" aria-label="Search in" hidden></div>
   <p id="banner" role="status" hidden></p>
 </header>
@@ -35,6 +36,7 @@
     </ol>
   </section>
   <section id="list" aria-label="Results">
+    <div id="start" hidden></div>
     <div id="types" role="toolbar" aria-label="Document types"></div>
     <div id="results" role="listbox" aria-label="Results"></div>
     <p id="empty"></p>

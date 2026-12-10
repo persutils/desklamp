@@ -259,6 +259,25 @@ test('search can be limited to one folder, and the location breadcrumb sets it',
   await expect(page.locator('#scope-name')).toHaveText('sub');
 });
 
+test('recent searches and opened documents are offered again, and can be cleared', async ({ page }) => {
+  await ready(page);
+  await expect(page.locator('#start')).toBeHidden();
+  await search(page, 'MS28775-228');
+  await page.locator('#q').press('Enter');
+  await page.locator('#q').fill('');
+  await expect(page.locator('#results')).toHaveAttribute('data-q', '');
+  await expect(page.locator('#start h2')).toHaveText(['Recently opened', 'Recent searches']);
+  await expect(page.locator('#start .doc')).toHaveCount(1);
+  await page.locator('#q').focus();
+  await expect(page.locator('#recent-pop .term')).toHaveText(['MS28775-228']);
+  await page.locator('#recent-pop .term').click();
+  await expect(page.locator('#q')).toHaveValue('MS28775-228');
+  await expect(page.locator('#results .top')).toBeVisible();
+  await page.locator('#q').fill('');
+  await page.locator('#recent-pop .rm').click();
+  await expect(page.locator('#start .chip')).toHaveCount(0);
+});
+
 test('preview draws the page and highlights the words', async ({ page }) => {
   await ready(page);
   await search(page, 'MS28775-228');
