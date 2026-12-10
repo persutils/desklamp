@@ -1237,10 +1237,45 @@ const canvas = $('pv-canvas'), markCanvas = $('pv-marks');
 let pvTimer = 0, pvSeq = 0, shownId = 0;
 const schedulePreview = () => { clearTimeout(pvTimer); pvTimer = setTimeout(preview, 100); };
 
+/** Where a document is: the source name, its folders, then the file name. @param {string} path */
+function locationOf(path) {
+  const id = sourceOf(path);
+  return [sourceLabel(id), ...path.slice(id ? id.length + 1 : 0).split('/')];
+}
+
+/** The location of the selected document, shown above its name. @param {Doc} m */
+function crumbEl(m) {
+  const parts = locationOf(m.path);
+  const nav = document.createElement('nav');
+  nav.className = 'crumb';
+  nav.setAttribute('aria-label', 'File location');
+  parts.forEach((part, i) => {
+    if (i) nav.append(Object.assign(document.createElement('span'), { className: 'sep', textContent: '›' }));
+    const s = document.createElement('span');
+    s.textContent = part;
+    if (i === parts.length - 1) { s.className = 'cur'; s.setAttribute('aria-current', 'page'); }
+    nav.append(s);
+  });
+  return nav;
+}
+
+/** @type {Doc|null} */ let crumbFor = null;
+
 /** @param {string} text @param {(() => void)} [action] @param {string} [label] */
 function showNote(text, action, label) {
   const head = $('pv-head');
-  head.textContent = text;
+  head.textContent = '';
+  if (crumbFor) {
+    head.append(crumbEl(crumbFor));
+    const cp = document.createElement('button');
+    cp.className = 'copy-path';
+    cp.textContent = 'Copy path';
+    cp.title = 'Copy the document location';
+    const m = crumbFor;
+    cp.onclick = async () => { await copyText(locationOf(m.path).join(' › ')); cp.textContent = 'Copied'; setTimeout(() => { cp.textContent = 'Copy path'; }, 1500); };
+    head.append(cp);
+  }
+  head.append(text);
   if (action) {
     const b = document.createElement('button');
     b.textContent = label || 'Open';
@@ -1252,6 +1287,7 @@ function showNote(text, action, label) {
 async function preview() {
   const my = ++pvSeq;
   const h = opts[selected]?.hit;
+  crumbFor = null;
   if (!h || !res) {
     shownId = 0;
     $('pv-head').textContent = '';
@@ -1261,6 +1297,7 @@ async function preview() {
   const m = byId.get(documentOf(h.id));
   if (!m) return;
   shownId = h.id;
+  crumbFor = m;
   showNote(`${display(m)}, page ${pageOf(h.id)}`, () => openHit(h), 'Open in Edge');
   if (!viewer) {
     const rb = document.createElement('button');

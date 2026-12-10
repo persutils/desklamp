@@ -218,6 +218,17 @@ test('shows 3 pages per document and "Show all" expands in place', async ({ page
   await expect(group.locator('.more')).toHaveCount(0);
 });
 
+test('the preview shows where the document is and copies that location', async ({ page }) => {
+  await ready(page);
+  await search(page, 'MS28775-228');
+  const crumb = page.locator('#pv-head nav[aria-label="File location"]');
+  await expect(crumb).toContainText('›');
+  await expect(crumb.locator('[aria-current="page"]')).toHaveText(/\.pdf$/);
+  await page.locator('#pv-head .copy-path').click();
+  await expect(page.locator('#pv-head .copy-path')).toHaveText('Copied');
+  expect(await page.evaluate(() => window.copied.at(-1))).toMatch(/ › .*\.pdf$/);
+});
+
 test('preview draws the page and highlights the words', async ({ page }) => {
   await ready(page);
   await search(page, 'MS28775-228');
@@ -469,7 +480,7 @@ test('a read-only DeskLamp folder opens in viewer mode: searches at once, writes
   await search(viewer, '45-1120');
   expect(await topHit(viewer)).toBe('Hydraulic Pump HP-200.pdf p2');
   expect(await viewer.evaluate(() => window.picks)).toEqual(['desklamp']);
-  await expect(viewer.locator('#pv-head button')).toHaveText('Choose folder');
+  await expect(viewer.locator('#pv-head button:not(.copy-path)')).toHaveText('Choose folder');
   // Corrections are off, and nothing is written to the shared folder.
   await viewer.keyboard.press('F2');
   await expect(viewer.locator('#edit')).not.toHaveAttribute('open', '');
