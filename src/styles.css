@@ -52,12 +52,16 @@ header { padding: 16px 16px 8px; }
 #q:hover { border-bottom-color: var(--fg2); }
 
 main { display: grid; grid-template-columns: minmax(320px, 44%) 1fr; gap: 16px; padding: 8px 16px 0; min-height: 0; }
-#setup { grid-column: 1 / -1; max-width: 620px; margin: 32px auto; }
-#setup li { margin: 0 0 20px; }
-#setup li button { margin-top: 8px; }
-#setup h1 { font: 600 24px/32px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0 0 8px; }
-#setup label { display: block; margin-top: 8px; color: var(--fg3); font-size: 12px; line-height: 16px; }
+#setup { grid-column: 1 / -1; width: 100%; max-width: 620px; margin: 48px auto; }
+#setup h1 { font: 600 28px/36px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0 0 4px; }
+#setup .lead { color: var(--fg3); margin: 0 0 24px; }
+#setup .card { background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); padding: 16px; }
+#setup .card h2 { font: 600 16px/22px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; margin: 0 0 4px; }
+#setup .card p { color: var(--fg3); margin: 0 0 16px; }
+#setup #pick-unsupported { color: var(--fg1); margin: 16px 0 0; }
 #setup:not([hidden]) ~ section { display: none; }
+/* Nothing to search yet: hide the search controls and the empty count until a folder is chosen. */
+body:has(#setup:not([hidden])) header, body:has(#setup:not([hidden])) #count { visibility: hidden; }
 
 #types { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
 #types:empty { display: none; }
@@ -128,7 +132,6 @@ footer button:hover { background: var(--subtle-hover); }
 #folders-list .hint { display: block; }
 #folders-list li > div:last-child { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 #banner { margin: 8px 0 0; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--stroke2); border-left: 4px solid var(--brand-fg); border-radius: var(--r-md); color: var(--fg1); box-shadow: var(--shadow2); }
-#viewer-note { color: var(--fg2); }
 
 #settings-open { font-size: 14px; }
 #settings-open.attn { color: var(--brand-fg); font-weight: 600; }
