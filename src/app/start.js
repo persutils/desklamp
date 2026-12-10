@@ -9,7 +9,6 @@ let typingTimer = 0;
 // Wait a moment after the last key so a fast typist triggers one search, not one per letter.
 $('q').addEventListener('focus', fillRecentSearches);
 $('q').addEventListener('click', fillRecentSearches);
-addEventListener('mousedown', (e) => { if (!$('recent-pop').hidden && !(/** @type {Element} */ (e.target)).closest('#recent-pop, #q')) $('recent-pop').hidden = true; });
 $('q').addEventListener('input', () => {
   fillRecentSearches();
   clearTimeout(typingTimer);
@@ -29,7 +28,7 @@ $('q').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
     else if (o?.hit) openHit(o.hit);
   } else if (e.key === 'Escape') {
     e.preventDefault();
-    $('recent-pop').hidden = true;
+    closePop($('recent-pop'));
     $('q').value = '';
     runSearch();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && $('q').selectionStart === $('q').selectionEnd && o?.hit) {

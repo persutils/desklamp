@@ -26,7 +26,7 @@ async function runSearch(keepId = 0) {
     if (again) continue;
     const keep = keepId && r?.hits.findIndex((/** @type {Hit} */ h) => h.id === keepId);
     res = r;
-    if (!$('scope-pop').hidden) fillScope(true);
+    if (isOpen($('scope-pop'))) fillScope(true);
     if (!keepId) { expanded.clear(); copies.clear(); }
     render(keep && keep > 0 ? keepId : 0);
   } while (again);
