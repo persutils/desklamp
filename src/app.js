@@ -1246,6 +1246,24 @@ function groupEl(m, label) {
 }
 
 /** @param {number} [keepId] */
+/** @type {'best'|'newest'|'name'} */
+let sortBy = (() => { const v = (() => { try { return localStorage.getItem('sortBy'); } catch { return null; } })(); return v === 'newest' || v === 'name' ? v : 'best'; })();
+
+/** Orders whole documents by date or name; pages keep their order inside a document. @param {Hit[]} hits */
+function sorted(hits) {
+  if (sortBy === 'best') return hits;
+  const first = new Map(); // document -> its pages, in the order they were found
+  for (const h of hits) { const id = documentOf(h.id); if (!first.has(id)) first.set(id, []); first.get(id).push(h); }
+  const doc = (/** @type {number} */ id) => byId.get(id);
+  const ids = [...first.keys()].sort(sortBy === 'newest'
+    ? (x, y) => (doc(y)?.modified || 0) - (doc(x)?.modified || 0)
+    : (x, y) => {
+      const dx = doc(x), dy = doc(y);
+      return (dx ? display(dx) : '').localeCompare(dy ? display(dy) : '', undefined, { numeric: true, sensitivity: 'base' });
+    });
+  return ids.flatMap((id) => first.get(id));
+}
+
 function render(keepId = 0) {
   renderStart();
   const box = $('results');
@@ -1255,8 +1273,10 @@ function render(keepId = 0) {
   $('q').setAttribute('aria-expanded', String(!!res?.hits.length));
   $('empty').textContent = res && !res.hits.length ? `No results for “${$('q').value.trim()}”${scope ? ` in ${scopeName()}` : ''}.` : '';
   renderTips();
+  $('sortbar').hidden = !res?.hits.length;
+  $('sort').value = sortBy;
   if (!res?.hits.length) { selected = 0; $('types').replaceChildren(); showStatus(); preview(); return; }
-  const hits = typeButtons(res.hits);
+  const hits = sorted(typeButtons(res.hits));
   /** @type {Map<number, Hit[]>} */
   const groups = new Map();
   for (const h of hits) {
@@ -1265,7 +1285,7 @@ function render(keepId = 0) {
     groups.get(id)?.push(h);
   }
   const top = hits[0];
-  const tg = groupEl(byId.get(documentOf(top.id)), 'Top Hit');
+  const tg = groupEl(byId.get(documentOf(top.id)), sortBy === 'best' ? 'Top Hit' : sortBy === 'newest' ? 'Newest' : 'First by name');
   tg.append(optEl(top));
   box.append(tg);
   /** @type {number[]} */
@@ -2198,6 +2218,12 @@ async function resetAll() {
 }
 
 // ---- Events ----
+$('sort').onchange = () => {
+  sortBy = $('sort').value;
+  try { localStorage.setItem('sortBy', sortBy); } catch { /* storage unavailable */ }
+  trail(`sort: ${sortBy}`);
+  render(opts[selected]?.hit?.id || 0);
+};
 let typingTimer = 0;
 // Wait a moment after the last key so a fast typist triggers one search, not one per letter.
 $('q').addEventListener('focus', fillRecentSearches);

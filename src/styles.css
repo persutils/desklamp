@@ -232,3 +232,7 @@ header { position: relative; }
 @media (forced-colors: active) { #filter-pop { border: 1px solid CanvasText; } }
 .match-nav { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 12px; }
 #pv-head .match-nav button { margin: 0; min-width: 28px; min-height: 28px; padding: 0; font-size: 16px; line-height: 16px; }
+
+#sortbar { display: flex; justify-content: flex-end; margin: 0 0 4px; font-size: 12px; color: var(--fg3); }
+#sortbar select { height: 28px; margin-left: 4px; padding: 0 8px; background: var(--bg1); color: var(--fg1); border: 1px solid var(--stroke1); border-radius: var(--r-md); font: inherit; }
+#sortbar[hidden] { display: none; }
