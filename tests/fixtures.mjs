@@ -55,10 +55,10 @@ export const DOCS = {
     title: 'OU-200 Oscillator Unit Refurbishment',
     pages: [
       ['OU-200 Oscillator Unit', 'Refurbishment and upkeep', 'Section 1 Introduction'],
-      ['Section 2 Removal', 'Disconnect the supply cable (P/N 45-1120) and empty the tray.', 'Torque: 25 Nm (18 lb-ft)'],
-      ['Section 3 Seals', 'Replace O-ring DX40112-228 and the backup ring.', 'Lubricate with grease GEN-SPC-5606.', 'Use a 7/8" wrench on the fitting.'],
-      ['Air filter element replacement is covered in the purifier document.', 'Unit pressure 3000 psi @ 70 F.'],
-      ['Test: run at 50% load for 10 min; check for leaks.', 'Cost estimate: $120 per kit.'],
+      ['Section 2 Removal', 'Disconnect the supply cable (P/N 45-1120) and empty the tray.', 'Weight: 25 kg (55 lb)'],
+      ['Section 3 Clips', 'Replace E-clip DX40112-228 and the spare clip.', 'Clean with polish GEN-SPC-5606.', 'Use a 7/8" key on the handle.'],
+      ['Air filter element replacement is covered in the purifier document.', 'Unit speed 3000 rpm @ 70 F.'],
+      ['Test: run at 50% load for 10 min; check for noise.', 'Cost estimate: $120 per kit.'],
       [],
     ],
   },
@@ -68,9 +68,9 @@ export const DOCS = {
       ['Air Purifier System', 'Service guide'],
       ['Air filter element replacement', 'Remove the filter bowl and discard the old element.'],
       ['Replacement of the element requires the unit to be switched off first; see the filter notes.'],
-      ['Bolt #10-32 UNF x 1/2 in, torque 35 in-lb.', 'Thread 1/4-28 UNF on the inlet.'],
+      ['Screw #10-32 x 1/2 in, turn 35 deg.', 'Cap 1/4-28 XL on the inlet.'],
       [
-        'Metric bolt M8x1.25 (grade 8.8)', '[CAUTION] Do not exceed {MAX} rpm.', 'Wire pins 1-4 to <GND> | <SIG>',
+        'Metric screw M8x1.25 (grade 8.8)', '[CAUTION] Do not exceed {MAX} rpm.', 'Wire pins 1-4 to <GND> | <SIG>',
         'Settings file C:\\Tools\\purifier.cfg', 'Reset with Ctrl+Alt+Del', 'Use ~5 mL; mix ratio 3:1', 'Contact tech@shop for help',
         'Set var_name = value^2', "Item `A` and 'B' and \"C\"", 'Q&A in section 4.2.1', 'Flow 2 + 2 = 4 gal/min? Yes!',
       ],
@@ -97,7 +97,7 @@ export const DOCS = {
     title: 'DOC-11-GD-0008',
     pages: [
       ['Confidential and proprietary', '# Storage Cylinder Servicing', 'Document No. DOC-11-GD-0008'],
-      ['#14 2 Prefill', 'Prefill the cylinder to 1500 psi with dry argon.'],
+      ['#14 2 Prefill', 'Prefill the tank to 1500 mL with clean water.'],
     ],
   },
   'DOC-25-GD-0101.pdf': {
@@ -118,7 +118,7 @@ export const DOCS = {
     title: 'Cooler Servicing',
     pages: Array.from({ length: 6 }, (_, i) => [
       'Uncontrolled when printed', 'Property of Example Corporation',
-      i ? `Servicing step ${i}: ${['', 'drain the tank', 'tighten the lid bolts', 'fit the new gasket', 'refill the tank', 'run the cooler'][i]}.` : 'Cooler Servicing',
+      i ? `Servicing step ${i}: ${['', 'drain the tank', 'close the lid clips', 'fit the new filter', 'refill the tank', 'run the cooler'][i]}.` : 'Cooler Servicing',
       `Copyright Example Corporation page ${i + 1}`,
     ]),
   },
@@ -163,7 +163,7 @@ export const DOCS = {
   },
   'Split Headings.pdf': {
     title: 'Split Headings',
-    pages: [['#26 Split Headings Guide', 'Intro line'], ['#16 3.', '#16 Gasket Removal', 'Loosen the frame clamps.'], ['#16 4.', '#16 Gasket Fitting', 'Seat the new frame gasket.']],
+    pages: [['#26 Split Headings Guide', 'Intro line'], ['#16 3.', '#16 Panel Removal', 'Loosen the frame clamps.'], ['#16 4.', '#16 Panel Fitting', 'Seat the new frame panel.']],
   },
   'Fraction Footer.pdf': {
     title: 'Fraction Footer',
@@ -177,9 +177,9 @@ export const DOCS = {
     title: '',
     pages: [
       ['#26 Zephyr Unit Parts Book', 'Document No. DOC-30-PL-0001'],
-      ['#16 2 Tools', 'Torque driver', 'TL-2201', 'Alignment jig  TL-2202  1'],
+      ['#16 2 Tools', 'Screwdriver', 'TL-2201', 'Measuring tape  TL-2202  1'],
       ['#16 3 Spare Parts', 'Zephyr filter cartridge  ZP-4410-02  2', 'Zephyr drive belt', 'ZP-5520', 'Released 2026-03-15 under 9.8.7'],
-      ['Zephyr seal kit  ZP-6630  1', '#16 4 Upkeep', 'Zephyr filter cartridge replacement. Part ZP-4410-02.'],
+      ['Zephyr clip kit  ZP-6630  1', '#16 4 Upkeep', 'Zephyr filter cartridge replacement. Part ZP-4410-02.'],
     ],
   },
   'broken.pdf': 'this is not a PDF',
