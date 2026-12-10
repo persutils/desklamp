@@ -39,7 +39,7 @@ const entries = (document, pages) => {
 let opens = new Map();
 /** Your corrections, which always win over what was worked out from the PDF. */
 /** sources: names of the documents folders (see the page), shared so every PC lists the same ones. */
-/** @type {{fixes: Record<string, {title?: string, rev?: string, type?: string}>, typeNames: Record<string, string>, sources?: string[]}} */
+/** @type {{fixes: Record<string, {title?: string, rev?: string, type?: string}>, typeNames: Record<string, string>, sources?: string[], exclude?: Record<string, string[]>, merged?: Record<string, string[]>}} */
 let settings = { fixes: {}, typeNames: {} };
 const saveSettings = () => tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').put(settings, 'settings'));
 
@@ -259,7 +259,7 @@ const handlers = {
       });
     }
     opens = new Map(meta.settings?.opens || []);
-    settings = { fixes: meta.settings?.fixes || {}, typeNames: meta.settings?.typeNames || {}, ...(meta.settings?.sources && { sources: meta.settings.sources }) };
+    settings = { fixes: meta.settings?.fixes || {}, typeNames: meta.settings?.typeNames || {}, ...(meta.settings?.sources && { sources: meta.settings.sources }), ...(meta.settings?.exclude && { exclude: meta.settings.exclude }), ...(meta.settings?.merged && { merged: meta.settings.merged }) };
     await tx(db, ['documents', 'kv'], 'readwrite', (t) => {
       for (const m of documents) t.objectStore('documents').put(m, m.path);
       t.objectStore('kv').put([...opens], 'opens');
@@ -295,11 +295,40 @@ const handlers = {
     return settings;
   },
 
-  /** Saves the list of documents folders. @param {{sources: string[]}} a */
-  async setSources({ sources }) {
+  /**
+   * Saves the list of documents folders, the subfolders left out of each, and the folders merged into each.
+   * @param {{sources: string[], exclude?: Record<string, string[]>, merged?: Record<string, string[]>}} a
+   */
+  async setSources({ sources, exclude, merged }) {
     settings.sources = sources;
+    if (exclude) settings.exclude = exclude;
+    if (merged) settings.merged = merged;
     await saveSettings();
     return settings;
+  },
+
+  /**
+   * Gives documents new paths (when folders merge into one source) and moves their pages to that source's index,
+   * from the stored page text, so no document is read again.
+   * @param {{moves: {document: any, path: string}[]}} a
+   * @returns {Promise<any[]>} the documents with their new paths
+   */
+  async moveDocuments({ moves }) {
+    /** @type {any[]} */ const out = [];
+    for (const { document: old, path } of moves) {
+      discard(old);
+      dirty.add(srcOf(old.path));
+      const document = { ...old, path };
+      if (settings.fixes[old.path]) { settings.fixes[path] = settings.fixes[old.path]; delete settings.fixes[old.path]; }
+      const t = await texts(Array.from({ length: document.pages }, (_, i) => document.id * PAGE_ID + i + 1));
+      docCache.clear();
+      indexOf(srcOf(path)).addAll(entries(document, [...t.values()]));
+      dirty.add(srcOf(path));
+      await tx(db, 'documents', 'readwrite', (tr) => { tr.objectStore('documents').delete(old.path); tr.objectStore('documents').put(document, path); });
+      out.push(document);
+    }
+    await saveSettings();
+    return out;
   },
 
 

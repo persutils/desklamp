@@ -266,7 +266,7 @@ test('lists problem documents', async ({ page }) => {
 async function copiedDetails(page) {
   await page.evaluate(() => { navigator.clipboard.writeText = async (/** @type {string} */ s) => { /** @type {any} */ (window).copied = s; }; });
   await openSettings(page);
-  await page.locator('#settings summary').click();
+  await page.locator('#settings details:not(.subs) summary').click();
   await page.locator('#copy-details').click();
   await expect(page.locator('#copy-note')).toHaveText('Copied');
   return page.evaluate(() => /** @type {any} */ (window).copied);
@@ -657,7 +657,8 @@ for (const scheme of ['light', 'dark']) {
     const found = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)));
     expect(found).toEqual([]);
     await openSettings(page);
-    await page.locator('#settings summary').click();
+    await page.locator('#settings details:not(.subs) summary').click();
+    await page.locator('.subs summary').click();
     const inSettings = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)));
     expect(inSettings).toEqual([]);
   });
@@ -757,4 +758,116 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   await expect.poll(() => page.evaluate(() => window.progress.some((t) => /^Reading documents: \d+ of (\d+)$/.test(t ?? '') && Number(t.split(' of ')[1]) === Object.keys(window.docs).length))).toBe(true);
   await expect(page.locator('#progress')).toBeEmpty();
   expect(errors).toEqual([]);
+});
+
+/** A stand-in folder tree in memory. @param {{root: any, picks: string[]}} a files are base64 PDFs; picks are the paths the picker returns in turn */
+function fakeTree({ root, picks }) {
+  const nodes = new Map();
+  const build = (name, spec, parent) => {
+    const node = {
+      kind: 'directory', name, parent, kids: new Map(),
+      queryPermission: async () => 'granted', requestPermission: async () => 'granted',
+      isSameEntry: async (o) => o === node,
+      resolve: async (o) => { const p = []; for (let n = o; n; n = n.parent) { if (n === node) return p.reverse(); p.unshift(n.name); } return null; },
+      getDirectoryHandle: async (n) => { const k = node.kids.get(n); if (k?.kind !== 'directory') throw new DOMException('missing', 'NotFoundError'); return k; },
+      getFileHandle: async (n) => { const k = node.kids.get(n); if (k?.kind !== 'file') throw new DOMException('missing', 'NotFoundError'); return k; },
+      values: async function* () { yield* node.kids.values(); },
+    };
+    for (const [n, v] of Object.entries(spec)) {
+      if (typeof v === 'string') {
+        const blob = new Blob([Uint8Array.from(atob(v), (c) => c.charCodeAt(0))]);
+        node.kids.set(n, { kind: 'file', name: n, getFile: async () => new File([blob], n, { lastModified: 1000 }) });
+      } else node.kids.set(n, build(n, v, node));
+    }
+    return node;
+  };
+  const top = build('Cloud', root, null);
+  const find = (path) => path.split('/').filter(Boolean).reduce((n, p) => n.kids.get(p), top);
+  const queue = picks.map((p) => (p ? find(p) : top));
+  const data = window.showDirectoryPicker;
+  window.showDirectoryPicker = async (o) => (o?.id === 'desklamp' ? data(o) : queue.shift());
+}
+
+test('a folder that contains an existing source merges it without reading its documents again, and subfolders can be left out', async ({ page }) => {
+  const b64 = (name) => readFileSync(join(dir, 'Documents', name)).toString('base64');
+  const readable = Object.keys(DOCS).filter((n) => !n.includes('/'));
+  const library = Object.fromEntries(readable.map((n) => [n, b64(n)]));
+  const root = {
+    Library: library,
+    Reference: { 'Gasket Guide.pdf': makePdf([['Gasket torque sequence', 'Tighten in a star pattern']], 'Gasket Guide').toString('base64') },
+    Photos: { 'Brake Notes.pdf': makePdf([['Brake caliper rebuild']], 'Brakes').toString('base64') },
+  };
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    window.progress = [];
+    new MutationObserver(() => window.progress.push(document.querySelector('#progress')?.textContent)).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await page.addInitScript(fakeDataFolder, {});
+  await page.addInitScript(fakeTree, { root, picks: ['Library', '', 'Library'] });
+  await page.goto(PAGE);
+  await page.locator('#pick-data').click();
+  await expect(page.locator('#data-done')).toBeVisible();
+  await page.locator('#pick').click();
+  await expect(page.locator('#count')).toContainText(`${readable.length} documents`, { timeout: 30000 });
+  await expect(page.locator('#progress')).toBeEmpty();
+  await openSettings(page);
+
+  // Picking the folder around it asks first, then merges: one source, only the new documents are read.
+  await page.locator('#add-folder').click();
+  await expect(page.locator('#sources-plan')).toContainText(`${readable.length} documents already read are kept`);
+  await expect(page.locator('#sources-plan')).toContainText('2 more documents will be read');
+  await page.getByRole('button', { name: 'Merge and continue' }).click();
+  await expect(page.locator('#folders-list > li')).toHaveCount(1);
+  await expect(page.locator('#folders-list > li')).toContainText('Merged from 1 folder');
+  await expect(page.locator('#sources-plan')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.progress.includes('Reading documents: 2 of 2'))).toBe(true);
+  await expect(page.locator('#progress')).toBeEmpty();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#count')).toContainText(`${readable.length + 2} documents`);
+  await search(page, '45-1120');
+  expect(await topHit(page)).toBe('Cloud:Library/Hydraulic Pump HP-200.pdf p2');
+  await search(page, 'gasket torque');
+  expect(await topHit(page)).toBe('Cloud:Reference/Gasket Guide.pdf p1');
+
+  // Leaving a subfolder out drops its documents from search; ticking it brings them back.
+  await openSettings(page);
+  await page.locator('.subs summary').click();
+  const photos = page.getByRole('checkbox', { name: 'Include Photos' });
+  await photos.uncheck();
+  await page.keyboard.press('Escape');
+  await page.locator('#q').fill('');
+  await expect(page.locator('#count')).toContainText(`${readable.length + 1} documents`);
+  await search(page, 'caliper');
+  await expect(page.locator('#results .opt')).toHaveCount(0);
+  await openSettings(page);
+  await page.getByRole('checkbox', { name: 'Include Photos' }).check();
+  await page.keyboard.press('Escape');
+  await page.locator('#q').fill('');
+  await expect(page.locator('#count')).toContainText(`${readable.length + 2} documents`);
+  await search(page, 'caliper');
+  expect(await topHit(page)).toBe('Cloud:Photos/Brake Notes.pdf p1');
+
+  // A folder inside a source is already included.
+  await openSettings(page);
+  await page.locator('#add-folder').click();
+  await expect(page.locator('#sources-note')).toContainText('is already included in "Cloud"');
+  await expect(page.locator('#folders-list > li')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('a very large first read waits for a go-ahead and reads nothing until then', async ({ page }) => {
+  const pdf = makePdf([['Sample page']], 'Sample').toString('base64');
+  const many = Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`Document ${i}.pdf`, pdf]));
+  await page.addInitScript(fakeDataFolder, {});
+  await page.addInitScript(fakeTree, { root: { Big: many }, picks: ['Big'] });
+  await page.goto(PAGE);
+  await page.locator('#pick-data').click();
+  await expect(page.locator('#data-done')).toBeVisible();
+  await page.locator('#pick').click();
+  await expect(page.locator('#sources-plan')).toContainText('Read 2,001 documents?');
+  await expect(page.locator('#sources-plan')).toContainText('downloaded');
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await expect(page.locator('#sources-plan')).toBeHidden();
+  await expect(page.locator('#folders-list > li')).toContainText('0 documents');
 });
