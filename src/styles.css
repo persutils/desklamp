@@ -147,7 +147,7 @@ footer button:hover { background: var(--subtle-hover); }
 #folders-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--stroke2); }
 #folders-list li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 #folders-list .hint { display: block; }
-#folders-list li > div:last-child { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+#folders-list li > div:nth-child(2) { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 #banner { margin: 8px 0 0; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--stroke2); border-left: 4px solid var(--brand-fg); border-radius: var(--r-md); color: var(--fg1); box-shadow: var(--shadow2); }
 
 #settings-open { font-size: 14px; }
@@ -190,10 +190,11 @@ body[data-view="settings"] > header, body[data-view="settings"] > main, body[dat
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .subs table { width: 100%; border-collapse: collapse; margin: 8px 0; border: 1px solid var(--stroke2); }
 .subs th, .subs td { text-align: left; padding: 6px 10px; border-top: 1px solid var(--stroke2); font-weight: 400; vertical-align: middle; }
-.subs thead th { color: var(--fg3); font-size: 12px; line-height: 16px; background: var(--bg3); border-top: 0; }
+.subs { overflow-x: auto; }
+.subs thead th { white-space: nowrap; color: var(--fg3); font-size: 12px; line-height: 16px; background: var(--bg3); border-top: 0; }
 .subs .num { text-align: right; font-variant-numeric: tabular-nums; }
 .subs td:first-child, .subs th:first-child { width: 36px; }
-.subs input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--brand); }
+.subs input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--brand); }
 .plan { margin: 12px 0; padding: 12px 16px; background: var(--sel); border: 1px solid var(--brand-fg); border-radius: var(--r-lg); }
 .plan h3 { margin: 0 0 4px; }
 .plan h3:focus { outline: none; }
