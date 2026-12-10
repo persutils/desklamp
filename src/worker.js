@@ -22,19 +22,6 @@ const gzip = (s) => new Response(new Blob([s]).stream().pipeThrough(new Compress
 const gunzip = (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 let ms = new Index(OPTIONS);
 let dirty = false;
-/**
- * What changed after a document was added, removed or re-read, newest last. Kept with the index
- * so every PC sees it. Capped so it stays small.
- * @typedef {{at: number, kind: 'added'|'removed'|'changed', path: string, name: string, title: string, rev?: string[], pages: number[], size: number[], modified: number[], changed?: number[], gone?: number, error?: string}} Change
- * @type {Change[]}
- */
-let changelog = [];
-const MAX_LOG = 400;
-const MAX_PAGES = 40;
-const saveLog = () => tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').put(changelog, 'changelog'));
-/** @param {Change} c */
-const record = (c) => { changelog.push(c); if (changelog.length > MAX_LOG) changelog = changelog.slice(-MAX_LOG); };
-const squash = (/** @type {string} */ t) => t.replace(/\s+/g, ' ').trim();
 /** @type {Map<number, number>} document id -> times opened */
 let opens = new Map();
 /** Your corrections, which always win over what was worked out from the PDF. */
@@ -94,7 +81,7 @@ const handlers = {
     opens = new Map((await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('opens'))) || []);
     settings = { fixes: {}, typeNames: {}, ...(await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('settings'))) };
     const format = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('format'));
-    changelog = (await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('changelog'))) || [];
+    await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('changelog')); // left by older releases
     if (packed && format === FORMAT) {
       try { ms = Index.loadJSON(await gunzip(packed), OPTIONS); return { pages: ms.documentCount, settings, format: FORMAT }; } catch { /* rebuild below */ }
     }
@@ -102,31 +89,9 @@ const handlers = {
     return { pages: 0, settings, format: FORMAT };
   },
 
-  /** @param {{document: any, pages: string[], log?: boolean}} a log: note the change in the changelog */
-  async add({ document, pages, log }) {
+  /** @param {{document: any, pages: string[]}} a */
+  async add({ document, pages }) {
     const old = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').get(document.path));
-    if (log) {
-      /** @type {Change} */
-      const c = {
-        at: Date.now(), kind: old ? 'changed' : 'added', path: document.path, name: document.name,
-        title: settings.fixes[document.path]?.title || document.title || '',
-        pages: [old?.pages ?? 0, document.pages], size: [old?.size ?? 0, document.size], modified: [old?.modified ?? 0, document.modified],
-      };
-      if (old && (old.rev || document.rev) && old.rev !== document.rev) c.rev = [old.rev || '', document.rev || ''];
-      if (document.error) c.error = document.error;
-      if (old && !document.error) {
-        // Light page diff by text: a page counts as changed if no page of the old file has the same text,
-        // so inserting a page early on does not flag every page after it.
-        const before = await texts(Array.from({ length: old.pages }, (_, i) => old.id * PAGE_ID + i + 1));
-        const oldSet = new Set([...before.values()].map(squash));
-        const newSet = new Set(pages.map(squash));
-        c.changed = pages.flatMap((t, i) => (oldSet.has(squash(t)) ? [] : [i + 1]));
-        c.gone = [...oldSet].filter((t) => !newSet.has(t)).length;
-        if (c.changed.length > MAX_PAGES) c.changed.length = MAX_PAGES;
-      }
-      record(c);
-      await saveLog();
-    }
     if (old) discard(old);
     docCache.clear();
     const packed = await gzip(JSON.stringify(pages));
@@ -141,13 +106,8 @@ const handlers = {
     dirty = true;
   },
 
-  /** @param {{document: any, log?: boolean}} a */
-  async remove({ document, log }) {
-    if (log) {
-      record({ at: Date.now(), kind: 'removed', path: document.path, name: document.name, title: settings.fixes[document.path]?.title || document.title || '',
-        pages: [document.pages, 0], size: [document.size, 0], modified: [document.modified, 0] });
-      await saveLog();
-    }
+  /** @param {{document: any}} a */
+  async remove({ document }) {
     discard(document);
     docCache.clear();
     await tx(db, ['pages', 'documents'], 'readwrite', (t) => {
@@ -164,9 +124,7 @@ const handlers = {
       t.objectStore('pages').clear();
       t.objectStore('documents').clear();
       t.objectStore('kv').delete('index');
-      t.objectStore('kv').delete('changelog');
     });
-    changelog = [];
     dirty = false;
   },
 
@@ -193,7 +151,7 @@ const handlers = {
       s.getAllKeys().onsuccess = (e) => { keys = /** @type {any} */ (e.target).result; };
       s.getAll().onsuccess = (e) => { blocks = /** @type {any} */ (e.target).result; };
     });
-    const parts = [JSON.stringify({ format: FORMAT, settings: { ...settings, opens: [...opens] }, changelog }), '\n', JSON.stringify(ms), '\n', JSON.stringify(documents), '\n'];
+    const parts = [JSON.stringify({ format: FORMAT, settings: { ...settings, opens: [...opens] } }), '\n', JSON.stringify(ms), '\n', JSON.stringify(documents), '\n'];
     for (let i = 0; i < keys.length; i++) parts.push(`[${keys[i]},`, await gunzip(blocks[i]), ']\n');
     return new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   },
@@ -222,9 +180,7 @@ const handlers = {
     const packedIndex = await gzip(lines[1]);
     opens = new Map(meta.settings?.opens || []);
     settings = { fixes: meta.settings?.fixes || {}, typeNames: meta.settings?.typeNames || {}, ...(meta.settings?.sources && { sources: meta.settings.sources }) };
-    changelog = meta.changelog || [];
     await tx(db, ['documents', 'kv'], 'readwrite', (t) => {
-      t.objectStore('kv').put(changelog, 'changelog');
       for (const m of documents) t.objectStore('documents').put(m, m.path);
       t.objectStore('kv').put(packedIndex, 'index');
       t.objectStore('kv').put(FORMAT, 'format');
@@ -264,7 +220,6 @@ const handlers = {
     return settings;
   },
 
-  async changes() { return changelog; },
 
   /** @param {{documentId: number}} a */
   async opened({ documentId }) {
