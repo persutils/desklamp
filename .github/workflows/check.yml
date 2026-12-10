@@ -91,17 +91,22 @@ jobs:
       pull-requests: write
     timeout-minutes: 10
     steps:
-      - name: Merge, updating the branch from main when it has fallen behind
+      # Retries only the merge. Updating the branch from main here would push with the workflow
+      # token, which starts no Check run, so the new head would never get the required status.
+      - name: Merge, retrying transient failures
         run: |
-          for attempt in 1 2 3 4; do
-            if gh pr merge --squash --delete-branch "$PR"; then exit 0; fi
-            echo "Merge attempt $attempt failed; updating the branch from main."
-            # Fails for a real conflict, which needs a manual fix.
-            gh api -X PUT "repos/$GH_REPO/pulls/$PR/update-branch" || true
-            sleep $((attempt * 10))
+          for delay in 15 30 60 120 0; do
+            if gh pr merge --squash --delete-branch --match-head-commit "$SHA" "$PR"; then exit 0; fi
+            if [ "$(gh pr view "$PR" --json state --jq .state)" = MERGED ]; then exit 0; fi
+            if [ "$delay" -gt 0 ]; then
+              echo "Merge failed; retrying in ${delay}s."
+              sleep "$delay"
+            fi
           done
+          echo "::error::Merge failed after retries. Check for conflicts with main."
           exit 1
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
