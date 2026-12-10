@@ -45,3 +45,29 @@ jobs:
           path: dist/site
       - id: deploy
         uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: ${{ steps.deploy.outcome == 'failure' }}
+        run: sleep 30
+      - id: retry
+        if: ${{ steps.deploy.outcome == 'failure' }}
+        uses: actions/deploy-pages@v5
+
+  report:
+    needs: deploy
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Pages deploy failed"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "Failed again: $RUN_URL"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "The deploy failed after one retry: $RUN_URL. Re-run with the workflow's manual trigger (Run workflow), not Re-run jobs."
+          fi
