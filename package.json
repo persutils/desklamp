@@ -1,5 +1,6 @@
 {
   "name": "desklamp",
+  "description": "Offline document search",
   "private": true,
   "type": "module",
   "scripts": {
