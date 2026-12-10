@@ -13,8 +13,12 @@
 </head>
 <body>
 <header>
-  <input id="q" type="search" role="combobox" aria-label="Search documents" placeholder="Search documents" aria-controls="results"
-    aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus>
+  <div id="searchrow">
+    <input id="q" type="search" role="combobox" aria-label="Search documents" placeholder="Search documents" aria-controls="results"
+      aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus>
+    <button id="scope" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="scope-pop"><span class="lbl">Search in</span> <b id="scope-name">Everything</b> ▾</button>
+  </div>
+  <div id="scope-pop" role="dialog" aria-label="Search in" hidden></div>
   <p id="banner" role="status" hidden></p>
 </header>
 <main>

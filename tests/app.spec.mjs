@@ -236,6 +236,29 @@ test('the preview shows where the document is and copies that location', async (
   expect(await page.evaluate(() => window.copied.at(-1))).toMatch(/ › .*\.pdf$/);
 });
 
+test('search can be limited to one folder, and the location breadcrumb sets it', async ({ page }) => {
+  await ready(page);
+  await search(page, 'check');
+  await expect(page.locator('#results .group').first()).toBeVisible();
+  await page.locator('#scope').click();
+  await page.locator('#scope-pop button.item').nth(1).click();
+  await page.locator('#scope-pop button.item', { hasText: /^sub/ }).click();
+  await expect(page.locator('#scope-name')).toHaveText('sub');
+  await expect(page.locator('#empty')).toHaveText('No results for “check” in sub.');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#scope-pop')).toBeHidden();
+  await search(page, 'harness');
+  await expect(page.locator('#results .top')).toHaveAttribute('data-path', 'sub/Electrical Wiring.pdf');
+  await page.locator('#scope').click();
+  await page.locator('#scope-pop button.item', { hasText: /^Everything/ }).click();
+  await expect(page.locator('#scope-name')).toHaveText('Everything');
+  await search(page, 'check');
+  await expect(page.locator('#empty')).toHaveText('');
+  await search(page, 'harness');
+  await page.locator('#pv-head .crumb button.seg', { hasText: 'sub' }).click();
+  await expect(page.locator('#scope-name')).toHaveText('sub');
+});
+
 test('preview draws the page and highlights the words', async ({ page }) => {
   await ready(page);
   await search(page, 'MS28775-228');
@@ -487,7 +510,7 @@ test('a read-only DeskLamp folder opens in viewer mode: searches at once, writes
   await search(viewer, '45-1120');
   expect(await topHit(viewer)).toBe('Hydraulic Pump HP-200.pdf p2');
   expect(await viewer.evaluate(() => window.picks)).toEqual(['desklamp']);
-  await expect(viewer.locator('#pv-head button:not(.copy-path)')).toHaveText('Choose folder');
+  await expect(viewer.locator('#pv-head > button:not(.copy-path)')).toHaveText('Choose folder');
   // Corrections are off, and nothing is written to the shared folder.
   await viewer.keyboard.press('F2');
   await expect(viewer.locator('#edit')).not.toHaveAttribute('open', '');

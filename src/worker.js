@@ -342,9 +342,10 @@ const handlers = {
    * Ranks pages: exact phrase first, then pages with every word, then any word.
    * Within a tier: MiniSearch's score (rare words and title matches count more),
    * nudged up for documents opened often.
-   * @param {{q: string, limit?: number}} a
+   * @param {{q: string, limit?: number, docs?: number[]}} a
    */
-  async search({ q, limit = 300 }) {
+  async search({ q, limit = 300, docs }) {
+    const allowed = docs && new Set(docs);
     const pq = parseQuery(q);
     if (!pq.slots.length) return { hits: [], pq };
     const last = pq.slots.length - 1;
@@ -356,6 +357,7 @@ const handlers = {
         prefix: (/** @type {string} */ term) => i === last && typingLast && term.length >= 3,
         fuzzy: (/** @type {string} */ term) => (/\d/.test(term) ? false : term.length >= 7 ? 2 : term.length >= 5 ? 1 : false),
         boost: { title: 3, section: 2 },
+        ...(allowed && { filter: (/** @type {{id: number}} */ r) => allowed.has(Math.floor(r.id / PAGE_ID)) }),
       };
       // A page is in one source only, so the sources' results never overlap.
       const res = [...indexes.values()].flatMap((ms) => ms.search(slot, options));
