@@ -224,7 +224,7 @@ function marks(s, pq) {
 }
 
 /**
- * The section a page is in, from the document's bookmarks, e.g. "3 Cab Doors › 3.4 Removal".
+ * The section a page is in, from the document's bookmarks, e.g. "3 Covers › 3.4 Removal".
  * @param {number[][]|undefined} sections [page, depth] pairs with titles: [page, depth, title]
  * @param {number} page
  */
