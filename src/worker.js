@@ -356,9 +356,9 @@ const handlers = {
    * Ranks pages: exact phrase first, then pages with every word, then any word.
    * Within a tier: MiniSearch's score (rare words and title matches count more),
    * nudged up for documents opened often.
-   * @param {{q: string, limit?: number, docs?: number[]}} a
+   * @param {{q: string, limit?: number, docs?: number[], scoped?: number[]}} a
    */
-  async search({ q, limit = 300, docs }) {
+  async search({ q, limit = 300, docs, scoped }) {
     const allowed = docs && new Set(docs);
     const pq = parseQuery(q);
     if (!pq.slots.length) return { hits: [], pq };
@@ -384,6 +384,12 @@ const handlers = {
       }
     });
     const n = pq.slots.length;
+    // Every document with a match, before the search is narrowed to a folder, for the folder counts.
+    const matched = [...new Set([...acc.keys()].map((id) => Math.floor(id / PAGE_ID)))];
+    if (scoped) {
+      const inFolder = new Set(scoped);
+      for (const id of [...acc.keys()]) if (!inFolder.has(Math.floor(id / PAGE_ID))) acc.delete(id);
+    }
     const list = [...acc.values()].sort((a, b) => b.slots - a.slots || b.score - a.score);
     const top = list.slice(0, 200);
     const tx1 = await texts(top.map((h) => h.id));
@@ -428,7 +434,7 @@ const handlers = {
     /** @type {Record<number, {h: string, hm: number[][], t: string, m: number[][]}>} */
     const snippets = {};
     for (const h of want) snippets[h.id] = snippet(tx1.get(h.id) ?? tx2.get(h.id) ?? '', { ...pq, terms: h.terms });
-    return { hits, snippets, pq, total: list.length };
+    return { hits, snippets, pq, total: list.length, matched };
   },
 
   /** @param {{q: string, hits: {id: number, terms: string[]}[]}} a */
