@@ -1639,6 +1639,7 @@ async function renderSettings() {
   ]);
   const r = reading;
   $('reading-note').textContent = r ? `Reading documents: ${r.done} of ${r.total}. You can keep searching meanwhile.` : `The index is up to date with the folders that are allowed on this PC. ${checkNote()}`.trim();
+  $('problems-count').textContent = probs.length.toLocaleString();
   $('problems-none').hidden = probs.length > 0;
   $('problems-list').replaceChildren(...probs.map((m) => {
     const li = document.createElement('li');

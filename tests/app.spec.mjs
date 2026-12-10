@@ -255,6 +255,9 @@ test('the main window is only search and one Settings button; Settings holds the
 test('lists problem documents', async ({ page }) => {
   await ready(page);
   await openSettings(page);
+  await expect(page.locator('#problems')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#problems summary')).toHaveText('Documents with problems (3)');
+  await page.locator('#problems summary').click();
   await expect(page.locator('#problems-list li')).toHaveText([
     'broken.pdf: could not be read',
     'Hydraulic Pump HP-200.pdf: 1 of 6 pages have no text',
@@ -266,7 +269,7 @@ test('lists problem documents', async ({ page }) => {
 async function copiedDetails(page) {
   await page.evaluate(() => { navigator.clipboard.writeText = async (/** @type {string} */ s) => { /** @type {any} */ (window).copied = s; }; });
   await openSettings(page);
-  await page.locator('#settings details:not(.subs) summary').click();
+  await page.locator('#settings details:has(#copy-details) summary').click();
   await page.locator('#copy-details').click();
   await expect(page.locator('#copy-note')).toHaveText('Copied');
   return page.evaluate(() => /** @type {any} */ (window).copied);
@@ -657,7 +660,7 @@ for (const scheme of ['light', 'dark']) {
     const found = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)));
     expect(found).toEqual([]);
     await openSettings(page);
-    await page.locator('#settings details:not(.subs) summary').click();
+    await page.locator('#settings details:has(#copy-details) summary').click();
     await page.locator('.subs summary').click();
     const inSettings = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)));
     expect(inSettings).toEqual([]);

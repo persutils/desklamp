@@ -145,6 +145,8 @@ body[data-view="settings"] > header, body[data-view="settings"] > main, body[dat
 .tiles dt { color: var(--fg3); font-size: 12px; line-height: 16px; }
 .tiles dd { margin: 0; font: 600 20px/28px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; overflow-wrap: anywhere; }
 .tiles dd small { display: block; font: 400 12px/16px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg3); }
+#problems { margin: 12px 0 0; }
+#problems-list { max-height: 320px; overflow-y: auto; }
 #problems-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid var(--stroke2); padding: 6px 0; }
 #problems-list li > span { min-width: 0; }
 .bars { display: flex; align-items: flex-end; gap: 3px; height: 72px; margin: 8px 0 0; border-bottom: 1px solid var(--stroke1); }
