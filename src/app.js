@@ -12,6 +12,12 @@ export {};
  *   edge?: {h: [string, number][], f: [string, number][]}, rm?: number, pp?: string, rl?: string}} Diag
  * What was found while reading: edge/rm/pp/rl feed the library profile (masked patterns only, no text).
  */
+/**
+ * One file found by a check. A changed file keeps what it looked like before and after; changedPages is a rough count.
+ * @typedef {{path: string, status: 'new'|'changed'|'removed', pages: number, before?: Version, after?: Version, changedPages?: number}} Change
+ * @typedef {{size: number, modified: number, pages: number, title: string, rev: string}} Version
+ * @typedef {{at: number, added: number, changed: number, removed: number, items: Change[]}} Check
+ */
 /** @typedef {{id: number, tier: number, terms: string[]}} Hit */
 /** @typedef {FileSystemDirectoryHandle & {queryPermission(o: object): Promise<string>, requestPermission(o: object): Promise<string>}} Folder */
 /** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number}} Results */
@@ -316,7 +322,7 @@ async function connect(only) {
   await showAccess();
   if (viewer) return false; // the index is not rebuilt in viewer mode
   let any = false;
-  const total = { at: Date.now(), added: 0, changed: 0, removed: 0 };
+  const total = { at: Date.now(), added: 0, changed: 0, removed: 0, items: /** @type {Change[]} */ ([]) };
   for (const id of only === undefined ? sourceIds() : [only]) {
     const d = folders.get(id);
     if (!d || !(await granted(d, 'read'))) continue;
@@ -328,8 +334,13 @@ async function connect(only) {
     listings.set(id, subfolderCounts(all));
     const f = await sync(all.filter((e) => !isLeftOut(id, e.path)).map((e) => ({ ...e, path: inSource(id, e.path) })), [id]);
     total.added += f.added; total.changed += f.changed; total.removed += f.removed;
+    total.items.push(...f.items);
   }
-  if (any) { lastCheck = total; scheduleSettings(); }
+  if (any) {
+    lastCheck = total;
+    if (total.items.length) { lastChanges = total; kvPut('lastChanges', total); }
+    scheduleSettings();
+  }
   return any;
 }
 
@@ -512,11 +523,12 @@ async function useDataFolder(h) {
  * Brings the index up to date with the given folders: read only new or changed documents (by size and
  * modified time), drop deleted ones. Documents from other folders are left alone.
  * @param {Entry[]} entries @param {string[]} [ids] the sources these files come from
- * @returns {Promise<{added: number, changed: number, removed: number}>}
+ * @returns {Promise<{added: number, changed: number, removed: number, items: Change[]}>}
  */
 async function sync(entries, ids = sourceIds()) {
-  const found = { added: 0, changed: 0, removed: 0 };
+  const found = { added: 0, changed: 0, removed: 0, items: /** @type {Change[]} */ ([]) };
   if (viewer) return found;
+  batch = found.items;
   if (plan?.kind === 'read') plan = null;
   await pulling; // a shared index being loaded may already cover these documents
   const g = gen;
@@ -528,6 +540,7 @@ async function sync(entries, ids = sourceIds()) {
   for (const m of [...documents.values()]) {
     if (ids.includes(sourceOf(m.path)) && !files.has(m.path)) {
       await call('remove', { document: m });
+      batch.push({ path: m.path, status: 'removed', pages: m.pages });
       documents.delete(m.path);
       byId.delete(m.id);
       changed = true;
@@ -556,6 +569,8 @@ async function sync(entries, ids = sourceIds()) {
   return found;
 }
 
+/** Files found new, changed or removed by the check in progress. @type {Change[]} */
+let batch = [];
 // A first read of more than this waits for a go-ahead, since online-only OneDrive files are downloaded when read.
 const BIG_COUNT = 2000, BIG_BYTES = 4 * 1073741824;
 /** @type {Set<string>} sources whose next large read is already approved */ const approved = new Set();
@@ -582,8 +597,55 @@ function subfolderCounts(entries) {
 /** @param {string} text */
 const sourcesNote = (text) => { $('sources-note').textContent = text; };
 
-/** What the last check found, shown in Settings. @type {{at: number, added: number, changed: number, removed: number}|null} */
+/** What the last check found, shown in Settings. @type {Check|null} */
 let lastCheck = null;
+/** The latest check that found anything, kept between visits (only this one, no history). @type {Check|null} */
+let lastChanges = (await kvGet('lastChanges')) || null;
+const fmtBytes = (/** @type {number} */ n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString()} KB`);
+const fmtWhen = (/** @type {number} */ t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** What differs between two versions of a file, in plain words. @param {Change} c @returns {string[]} */
+function changeNotes(c) {
+  const { before: b, after: a } = c;
+  if (!b || !a) return [];
+  const notes = [];
+  if (c.changedPages === 0 && b.pages === a.pages) notes.push('Text unchanged (file saved again)');
+  if (c.changedPages) notes.push(`About ${c.changedPages.toLocaleString()} ${c.changedPages === 1 ? 'page differs' : 'pages differ'}`);
+  if (b.pages !== a.pages) notes.push(`Pages ${b.pages.toLocaleString()} → ${a.pages.toLocaleString()}`);
+  if (b.rev !== a.rev) notes.push(`Revision ${b.rev || 'none'} → ${a.rev || 'none'}`);
+  if (b.title !== a.title) notes.push('Title changed');
+  if (b.size !== a.size) notes.push(`Size ${fmtBytes(b.size)} → ${fmtBytes(a.size)}`);
+  notes.push(`Modified ${fmtWhen(b.modified)} → ${fmtWhen(a.modified)}`);
+  return notes;
+}
+const MAX_LISTED = 100;
+/** Fills the list of files found by the latest check that found any. */
+function showChanges() {
+  const shown = lastCheck?.items.length ? lastCheck : lastChanges;
+  $('changes').hidden = !shown;
+  if (!shown) return;
+  $('changes-count').textContent = shown.items.length.toLocaleString();
+  $('changes-when').textContent = shown === lastCheck ? '' : `From the last check that found changes, ${fmtWhen(shown.at)}.`;
+  $('changes-when').hidden = shown === lastCheck;
+  /** @type {Node[]} */ const out = [];
+  for (const [status, label] of /** @type {const} */ ([['changed', 'Changed'], ['new', 'New'], ['removed', 'Removed']])) {
+    const items = shown.items.filter((c) => c.status === status);
+    if (!items.length) continue;
+    const h = document.createElement('h3');
+    h.textContent = `${label} (${items.length.toLocaleString()})`;
+    const ul = document.createElement('ul');
+    for (const c of items.slice(0, MAX_LISTED)) {
+      const li = document.createElement('li');
+      li.append(shownPath(c.path));
+      const notes = changeNotes(c);
+      if (status === 'new') notes.push(`${c.pages.toLocaleString()} ${c.pages === 1 ? "page" : "pages"}`);
+      for (const n of notes) { const sm = document.createElement('small'); sm.textContent = n; li.append(sm); }
+      ul.append(li);
+    }
+    if (items.length > MAX_LISTED) { const li = document.createElement('li'); li.textContent = `and ${(items.length - MAX_LISTED).toLocaleString()} more`; ul.append(li); }
+    out.push(h, ul);
+  }
+  $('changes-list').replaceChildren(...out);
+}
 /** Plain-language summary of the last check. */
 function checkNote() {
   if (!lastCheck) return '';
@@ -718,7 +780,8 @@ async function readOne(e, w, g) {
   const kept = stripRepeats(pages);
   diag.edge = edgePatterns(pages);
   diag.rm = pages.reduce((n, t, i) => n + t.split('\n').length - kept[i].split('\n').length, 0);
-  await call('add', { document: m, pages: kept });
+  const diff = await call('add', { document: m, pages: kept });
+  if (!m.error) batch.push({ path: m.path, status: old ? 'changed' : 'new', pages: m.pages, ...(old && { before: { size: old.size, modified: old.modified, pages: old.pages, title: old.title, rev: old.rev || '' }, after: { size: m.size, modified: m.modified, pages: m.pages, title: m.title, rev: m.rev || '' }, changedPages: diff?.changedPages ?? 0 }) });
   remember(m);
 }
 
@@ -2164,6 +2227,7 @@ async function renderSettings() {
   ]);
   const r = reading;
   $('reading-note').textContent = r ? `Reading documents: ${r.done} of ${r.total}. You can keep searching meanwhile.` : `The index is up to date with the folders that are allowed on this PC. ${checkNote()}`.trim();
+  showChanges();
   $('problems-count').textContent = probs.length.toLocaleString();
   $('problems-none').hidden = probs.length > 0;
   $('problems-list').replaceChildren(...probs.map((m) => {
