@@ -31,6 +31,8 @@ const pdfWorkerUrl = libUrl('lib-pdf-worker');
 const newPdfWorker = () => new pdfjs.PDFWorker({ port: /** @type {any} */ (new Worker(pdfWorkerUrl)) });
 const DOC_OPTS = { isEvalSupported: false, enableXfa: false, stopAtErrors: false, useWasm: false };
 const db = openDb();
+/** Whether the browser promised to keep the saved index when disk space is low (null: not answered yet). @type {boolean | null} */
+let keptStorage = null;
 const pageOf = (/** @type {number} */ id) => id % PAGE_ID;
 const documentOf = (/** @type {number} */ id) => Math.floor(id / PAGE_ID);
 let indexFormat = 0; // version of the saved index layout
@@ -2262,7 +2264,7 @@ async function stateLines() {
     `${all.length} documents, ${all.reduce((s, m) => s + m.pages, 0)} pages (${files.size} files seen in folder); ${probs.length} with problems, ${unreadable} unreadable; ` +
       `${consoleLog.length} errors or warnings; ${reading ? `reading now ${reading.done} of ${reading.total}` : 'not reading'}`,
     folderState,
-    `index format ${indexFormat}, this PC's storage used ${mb(est?.usage)} of ${mb(est?.quota)}`,
+    `index format ${indexFormat}, this PC's storage used ${mb(est?.usage)} of ${mb(est?.quota)}, kept when space is low: ${keptStorage === null ? 'unknown' : keptStorage ? 'yes' : 'no'}`,
   ];
 }
 
@@ -2497,6 +2499,9 @@ timed('startup until ready', performance.now());
 trail('page ready');
 if ($('q').value.trim()) runSearch(); // typed before the page was ready
 connect();
+
+// Ask the browser to keep the saved index when disk space runs low. Not every browser or mode answers yes; searching works either way.
+navigator.storage?.persist?.().then((ok) => { keptStorage = ok; }, () => {});
 
 // Over http(s) the page can be installed as an app, which keeps folder access between visits.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
