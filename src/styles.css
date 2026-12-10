@@ -283,3 +283,6 @@ header { position: relative; }
 #changes-list ul { margin: 0; padding: 0; list-style: none; }
 #changes-list li { border-top: 1px solid var(--stroke2); padding: 6px 0; overflow-wrap: anywhere; }
 #changes-list small { display: block; color: var(--fg3); font-size: 12px; line-height: 16px; }
+
+/* Moving between search and Settings fades over Fluent's fast duration; the page skips it when less motion is asked for. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 150ms; animation-timing-function: var(--ease); }

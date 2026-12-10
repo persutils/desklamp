@@ -1179,3 +1179,27 @@ test('part numbers and groups are found from headings, with names, and filter re
   await page.locator('#q').fill('group:');
   await expect(page.locator('#filter-pop')).toContainText('Equipment');
 });
+
+test('Settings opens and closes with a fade, or at once when less motion is asked for', async ({ page }) => {
+  const errors = await ready(page);
+  await page.evaluate(() => {
+    window.fades = 0;
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = (f) => { window.fades++; return start(f); };
+  });
+  await openSettings(page);
+  await page.locator('#settings-back').click();
+  await expect(page.locator('#settings')).toBeHidden();
+  expect(await page.evaluate(() => window.fades)).toBe(2);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openSettings(page);
+  expect(await page.evaluate(() => window.fades)).toBe(2);
+  // Without View Transitions at all (an older browser) the screens still change.
+  await page.locator('#settings-back').click();
+  await page.evaluate(() => { document.startViewTransition = undefined; });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openSettings(page);
+  await page.locator('#settings-back').click();
+  await expect(page.locator('#settings')).toBeHidden();
+  expect(errors).toEqual([]);
+});

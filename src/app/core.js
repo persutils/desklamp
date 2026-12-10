@@ -166,3 +166,14 @@ const kvGet = (/** @type {string} */ k) => tx(db, 'kv', 'readonly', (t) => t.obj
 const kvPut = (/** @type {string} */ k, /** @type {any} */ v) => tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').put(v, k)).catch(() => {});
 /** @param {Folder|null} d @param {'read'|'readwrite'} mode */
 const granted = async (d, mode) => !!d && (await d.queryPermission({ mode })) === 'granted';
+
+/**
+ * Runs a change of screen inside a View Transition (a short cross-fade) where the browser has them and the person has not
+ * asked for less motion; otherwise it runs right away. Resolves once the change has been made. @param {() => void} change
+ * @returns {Promise<void>}
+ */
+function changeScreen(change) {
+  const start = /** @type {any} */ (document).startViewTransition;
+  if (!start || matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return Promise.resolve(); }
+  return start.call(document, change).updateCallbackDone.catch(() => {});
+}
