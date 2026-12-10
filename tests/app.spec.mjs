@@ -960,3 +960,51 @@ test('a very large first read waits for a go-ahead and reads nothing until then'
   await expect(page.locator('#sources-plan')).toBeHidden();
   await expect(page.locator('#folders-list > li')).toContainText('0 documents');
 });
+
+test('a saved folder that is already allowed previews at once, before the folder listing finishes', async ({ page }) => {
+  // A secure origin (served from memory) lets the page keep a real folder handle between visits.
+  const html = readFileSync(PAGE.replace('file://', ''));
+  const origin = 'http://localhost:4173';
+  await page.route(`${origin}/**`, (r) => (new URL(r.request().url()).pathname === '/'
+    ? r.fulfill({ contentType: 'text/html', body: html })
+    : r.fulfill({ status: 404, body: '' })));
+  await page.addInitScript(() => {
+    // The first visit picks a folder in browser storage; later visits list it slowly.
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('documents');
+    if (localStorage.getItem('slow')) {
+      const values = FileSystemDirectoryHandle.prototype.values;
+      FileSystemDirectoryHandle.prototype.values = async function* () {
+        await new Promise((r) => setTimeout(r, 6000));
+        yield* values.call(this);
+      };
+    }
+  });
+  await page.goto(origin);
+  await page.evaluate(async (files) => {
+    const root = await navigator.storage.getDirectory();
+    const d = await root.getDirectoryHandle('documents', { create: true });
+    for (const [name, b64] of Object.entries(files)) {
+      const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+      await w.write(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      await w.close();
+    }
+  }, Object.fromEntries(Object.keys(DOCS).filter((n) => !n.includes('/')).map((n) => [n, readFileSync(join(dir, 'Documents', n)).toString('base64')])));
+  await page.locator('#pick').click();
+  await expect(page.locator('#count')).toContainText('documents', { timeout: 30000 });
+  await expect(page.locator('#progress')).toBeEmpty({ timeout: 30000 });
+  // Wait until the index and the folder are saved, so the next visit starts from them.
+  await expect.poll(() => page.evaluate(() => new Promise((res) => {
+    const r = indexedDB.open('desklamp');
+    r.onsuccess = () => {
+      const k = r.result.transaction('kv').objectStore('kv').getAllKeys();
+      k.onsuccess = () => { r.result.close(); res(k.result.includes('folders') && k.result.some((x) => String(x).startsWith('index:'))); };
+    };
+  }))).toBe(true);
+  await page.evaluate(() => localStorage.setItem('slow', '1'));
+
+  await page.reload();
+  await search(page, 'MS28775-228');
+  await expect(page.locator('#pv-head')).not.toContainText('Reconnect the folder', { timeout: 4000 });
+  await expect(page.locator('#pv-canvas')).toBeVisible({ timeout: 4000 });
+  await expect(page.locator('#pv-head')).not.toContainText('Reconnect the folder');
+});

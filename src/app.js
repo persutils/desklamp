@@ -1543,8 +1543,8 @@ async function preview() {
   }
   const e = files.get(m.path);
   const src = sourceOf(m.path), root = folders.get(src);
-  // A viewer has no list of files, so a document is found by its path in a folder that is already allowed.
-  const readable = !!e || (viewer && !!root && (await granted(root, 'read')));
+  // The list of files may not be ready yet (or a viewer has none), so a document is also found by its path in a folder that is already allowed.
+  const readable = !!e || (!!root && (await granted(root, 'read')));
   if (my !== pvSeq) return;
   if (!readable) {
     if (root) showNote(`${display(m)}, page ${pageOf(h.id)}. Reconnect the folder to see the page.`, async () => { await fileOf(m); schedulePreview(); }, 'Reconnect');
