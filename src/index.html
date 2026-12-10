@@ -43,17 +43,62 @@
 <footer>
   <span id="count" role="status" aria-live="polite"></span>
   <span id="progress"></span>
-  <details id="problems" hidden><summary></summary><div><ul></ul></div></details>
   <span class="grow"></span>
-  <button id="reconnect" hidden>Allow folder access</button>
-  <label id="recheck-wrap" hidden>Check folder <input id="recheck" type="file" webkitdirectory></label>
-  <button id="data">DeskLamp folder</button>
-  <button id="change">Documents folders</button>
-  <button id="reindex">Reindex</button>
-  <span id="viewer-note" hidden>Viewing shared library <button id="viewer-leave" title="Forget the shared folder on this PC and go back to setup">Stop viewing</button></span>
-  <span id="version" title="Version and build date">/*VERSION*/</span>
-  <button id="copy-support" title="Saves a report for troubleshooting to desklamp-support-report.txt in the DeskLamp folder, or copies it if that folder is not available: browser, timings, recent errors, problem documents and how the library is laid out. Words, names and search terms are replaced by placeholders, so it is safe to paste into a chat.">Save support report</button>
+  <button id="settings-open" aria-keyshortcuts="Control+Comma" title="Settings and statistics (Ctrl+,)">Settings<span id="settings-flag" hidden> · folder access needed</span></button>
 </footer>
+<section id="settings" aria-labelledby="settings-h" hidden>
+  <div class="settings-bar">
+    <button id="settings-back" title="Back to search (Esc)">&larr; Back to search</button>
+    <h1 id="settings-h" tabindex="-1">Settings</h1>
+  </div>
+  <div class="settings-body">
+    <section aria-labelledby="s-lib">
+      <h2 id="s-lib">Library</h2>
+      <dl class="tiles" id="tiles-lib"></dl>
+      <p id="reading-note" class="hint" role="status"></p>
+      <div class="row">
+        <button id="reindex">Reindex all documents</button>
+        <span id="viewer-note" hidden>Viewing shared library <button id="viewer-leave" title="Forget the shared folder on this PC and go back to setup">Stop viewing</button></span>
+      </div>
+      <h3 id="s-prob">Documents with problems</h3>
+      <p id="problems-none" class="hint">None.</p>
+      <ul id="problems-list" class="plain" aria-labelledby="s-prob"></ul>
+    </section>
+    <section aria-labelledby="s-folders">
+      <h2 id="s-folders">Folders and access</h2>
+      <p class="hint">Search covers every documents folder below. Folders can be on this PC or synced by OneDrive. DeskLamp never connects to the internet, so it cannot read a web link.</p>
+      <p id="folders-viewer" class="hint" hidden>DeskLamp's folder is read-only for you, so the list of folders is managed by the person who shared it. For each name, choose your own copy of that folder so pages can be shown and opened.</p>
+      <p id="folders-empty" class="hint">No folders yet.</p>
+      <ul id="folders-list" class="plain"></ul>
+      <div class="row">
+        <button type="button" id="add-folder">Add documents folder</button>
+        <button id="reconnect" hidden>Allow folder access</button>
+        <label id="recheck-wrap" hidden>Check folder <input id="recheck" type="file" webkitdirectory></label>
+      </div>
+      <h3>DeskLamp folder</h3>
+      <p class="hint">The OneDrive folder this page is in. The saved index is kept there, so other PCs are ready in seconds.</p>
+      <p id="data-state"></p>
+      <div class="row"><button id="data">Choose DeskLamp folder</button></div>
+    </section>
+    <section aria-labelledby="s-search">
+      <h2 id="s-search">Search health</h2>
+      <dl class="tiles" id="tiles-search"></dl>
+    </section>
+    <section aria-labelledby="s-pc">
+      <h2 id="s-pc">This PC</h2>
+      <dl class="tiles" id="tiles-pc"></dl>
+      <span id="version" hidden>/*VERSION*/</span>
+    </section>
+    <section aria-labelledby="s-help">
+      <h2 id="s-help">Troubleshooting</h2>
+      <details>
+        <summary>Technical details</summary>
+        <p class="hint">Copies the browser, timings, recent errors and folder status for troubleshooting. Document text, file names and search words are not included.</p>
+        <div class="row"><button id="copy-details">Copy details</button> <span id="copy-note" role="status"></span></div>
+      </details>
+    </section>
+  </div>
+</section>
 <dialog id="edit" aria-labelledby="edit-h">
   <form method="dialog">
     <h2 id="edit-h">Edit details</h2>
@@ -64,16 +109,6 @@
     <label id="edit-typename-wrap">Plain name for all <b id="edit-typename-code"></b> documents <input id="edit-typename"></label>
     <p class="hint">Leave a field empty to use what DeskLamp found in the document. Saved for every PC.</p>
     <menu><button value="save" class="accent">Save</button> <button value="cancel">Cancel</button></menu>
-  </form>
-</dialog>
-<dialog id="folders" aria-labelledby="folders-h">
-  <form method="dialog">
-    <h2 id="folders-h">Documents folders</h2>
-    <p class="hint">Search covers every folder below. Folders can be on this PC or synced by OneDrive. For a shared online library, use "Add shortcut to OneDrive" on the library, then add that folder here. DeskLamp never connects to the internet, so it cannot read a web link.</p>
-    <p id="folders-viewer" class="hint" hidden>DeskLamp's folder is read-only for you, so the list of folders is managed by the person who shared it. For each name, choose your own copy of that folder (for example a OneDrive shortcut you added to the shared library) so pages can be shown and opened.</p>
-    <p id="folders-empty" class="hint">No folders yet.</p>
-    <ul id="folders-list"></ul>
-    <menu><button type="button" id="add-folder">Add folder</button> <button value="close" class="accent">Close</button></menu>
   </form>
 </dialog>
 <script type="x-lib" id="lib-pdf">/*PDFJS*/</script>

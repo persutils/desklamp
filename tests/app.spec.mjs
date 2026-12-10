@@ -110,6 +110,12 @@ async function ready(page, folder = join(dir, 'Documents'), data = undefined) {
   return errors;
 }
 
+/** Opens the Settings page. @param {import('@playwright/test').Page} page */
+async function openSettings(page) {
+  await page.locator('#settings-open').click();
+  await expect(page.locator('#settings')).toBeVisible();
+}
+
 /** @param {import('@playwright/test').Page} page @param {string} q */
 async function search(page, q) {
   await page.locator('#q').fill(q);
@@ -227,31 +233,50 @@ test('preview draws the page and highlights the words', async ({ page }) => {
   })).toBeGreaterThan(50);
 });
 
+test('the main window is only search and one Settings button; Settings holds the statistics and controls', async ({ page }) => {
+  await ready(page);
+  await expect(page.locator('#settings')).toBeHidden();
+  for (const id of ['#reindex', '#data', '#add-folder', '#copy-details']) await expect(page.locator(id)).toBeHidden();
+  await expect(page.locator('footer button')).toHaveCount(1);
+  await openSettings(page);
+  await expect(page.locator('#q')).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+  await expect(page.locator('#tiles-lib')).toContainText(`Documents${READABLE}`);
+  await expect(page.locator('#tiles-lib')).toContainText('With problems3');
+  await expect(page.locator('#tiles-pc')).toContainText('Storage used');
+  await expect(page.locator('#reindex')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#settings')).toBeHidden();
+  await expect(page.locator('#q')).toBeFocused();
+  await page.keyboard.press('Control+,');
+  await expect(page.locator('#settings')).toBeVisible();
+});
+
 test('lists problem documents', async ({ page }) => {
   await ready(page);
-  await expect(page.locator('#problems summary')).toHaveText('Problems (3)');
-  await expect(page.locator('#problems li')).toHaveText([
+  await openSettings(page);
+  await expect(page.locator('#problems-list li')).toHaveText([
     'broken.pdf: could not be read',
     'Hydraulic Pump HP-200.pdf: 1 of 6 pages have no text',
     'Scanned Sheet.pdf: no searchable text (scanned images); search cannot find anything in it',
   ]);
 });
 
-/** Clicks "Save support report" and returns what was copied. @param {import('@playwright/test').Page} page */
-async function supportReport(page) {
+/** Clicks "Copy details" and returns what was copied. @param {import('@playwright/test').Page} page */
+async function copiedDetails(page) {
   await page.evaluate(() => { navigator.clipboard.writeText = async (/** @type {string} */ s) => { /** @type {any} */ (window).copied = s; }; });
-  await page.locator('#copy-support').click();
-  await expect(page.locator('#copy-support')).toHaveText(/^Copied/);
+  await openSettings(page);
+  await page.locator('#settings summary').click();
+  await page.locator('#copy-details').click();
+  await expect(page.locator('#copy-note')).toHaveText('Copied');
   return page.evaluate(() => /** @type {any} */ (window).copied);
 }
 
-test('support report has debug info, state, problems and the library profile, without any document words', async ({ page }) => {
+test('copied details have debug info and state, without any document words', async ({ page }) => {
   await ready(page);
   await search(page, 'hydraulic');
-  const report = await supportReport(page);
-  for (const heading of ['Summary', 'Debug info', 'Timings', 'Recent actions', 'Problems', 'Library profile']) {
-    expect(report).toContain(`== ${heading}`);
-  }
+  const report = await copiedDetails(page);
+  for (const heading of ['Summary', 'Debug info', 'Timings', 'Recent actions']) expect(report).toContain(`== ${heading}`);
   expect(report).toMatch(/browser: .*Chromium/);
   expect(report).toMatch(/devicePixelRatio/);
   expect(report).toMatch(/theme (light|dark)/);
@@ -261,19 +286,12 @@ test('support report has debug info, state, problems and the library profile, wi
   expect(report).not.toContain('== Errors and warnings');
   expect(report).toMatch(/startup until ready: 1x/);
   expect(report).toMatch(/search, \d+ matching pages/);
-  expect(report).toMatch(/ERROR could not be read/);
-  expect(report).toContain('== Corrected automatically');
-  expect(report).toMatch(/titles with revision or date text removed: \d+/);
-  expect(report).toMatch(/documents with no searchable text .*: 1/);
-  expect(report).toMatch(/no searchable text \| empty 2\/2/);
-  expect(report).toMatch(/empty 1\/6 \[\d+\]/);
-  expect(report).toMatch(/== (Type 1|Other \(remaining types\)): \d+ documents/);
   expect(report).not.toContain('search, hydraulic');
   // Neither the file names, the search word nor any document text may appear.
   expect(report).not.toMatch(/broken\.pdf|hydraulic|pump|HP-200/i);
 });
 
-test('support report keeps error types but masks error words', async ({ page }) => {
+test('copied details keep error types but mask error words', async ({ page }) => {
   await ready(page);
   await page.evaluate(() => {
     console.error(new TypeError('Cannot read secret-search-term of Hydraulic-Pump.pdf'));
@@ -281,7 +299,7 @@ test('support report keeps error types but masks error words', async ({ page }) 
     setTimeout(() => { throw new RangeError('Boom pumpword'); }, 0);
   });
   await page.waitForTimeout(100);
-  const report = await supportReport(page);
+  const report = await copiedDetails(page);
   expect(report).toContain('== Errors and warnings');
   expect(report).toMatch(/error: TypeError \[Words\]/);
   expect(report).toMatch(/uncaught: RangeError \[Words\]/);
@@ -377,7 +395,7 @@ test('several documents folders are searched together, shared with another PC, a
   const { page: a, errors } = await open({}, folders);
   await a.locator('#pick').click();
   await expect(a.locator('#count')).toContainText(`${readable.length} documents`, { timeout: 30000 });
-  await a.locator('#change').click();
+  await openSettings(a);
   await a.locator('#add-folder').click();
   await expect(a.locator('#folders-list li')).toHaveCount(2);
   await a.keyboard.press('Escape');
@@ -396,12 +414,12 @@ test('several documents folders are searched together, shared with another PC, a
   await expect(b.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
   await search(b, 'gasket torque');
   expect(await topHit(b)).toBe('Extra:Gasket Guide.pdf p1');
-  await b.locator('#change').click();
+  await openSettings(b);
   await expect(b.locator('#folders-list li')).toHaveCount(2);
   await expect(b.locator('#folders-list li').nth(1)).toContainText('Choose this folder on this PC');
 
   // Removing a folder drops its documents, and the other PC sees that after loading the index.
-  await a.locator('#change').click();
+  await openSettings(a);
   const rm = a.locator('#folders-list li').nth(1).getByRole('button', { name: /^Remove/ });
   await rm.click();
   await rm.click();
@@ -441,8 +459,10 @@ test('a read-only DeskLamp folder opens in viewer mode: searches at once, writes
   // The index is searchable straight away, with no documents folder chosen.
   await expect(viewer.locator('#setup')).toBeHidden();
   await expect(viewer.locator('#count')).toContainText(`${READABLE} documents`, { timeout: 30000 });
+  await openSettings(viewer);
   await expect(viewer.locator('#viewer-note')).toBeVisible();
   await expect(viewer.locator('#reindex')).toBeHidden();
+  await viewer.keyboard.press('Escape');
   await search(viewer, '45-1120');
   expect(await topHit(viewer)).toBe('Hydraulic Pump HP-200.pdf p2');
   expect(await viewer.evaluate(() => window.picks)).toEqual(['desklamp']);
@@ -450,11 +470,10 @@ test('a read-only DeskLamp folder opens in viewer mode: searches at once, writes
   // Corrections are off, and nothing is written to the shared folder.
   await viewer.keyboard.press('F2');
   await expect(viewer.locator('#edit')).not.toHaveAttribute('open', '');
-  for (const id of ['#data', '#copy-support', '#reindex']) await expect(viewer.locator(id)).toBeHidden();
+  await openSettings(viewer);
+  for (const id of ['#data', '#reindex']) await expect(viewer.locator(id)).toBeHidden();
   await expect(viewer.locator('#setup')).toBeHidden();
-  // Connect documents only maps the owner's folders to this PC: no adding or removing.
-  await expect(viewer.locator('#change')).toHaveText('Connect documents');
-  await viewer.locator('#change').click();
+  // The folders list only maps the owner's folders to this PC: no adding or removing.
   await expect(viewer.locator('#folders-list li')).toHaveCount(1);
   await expect(viewer.locator('#folders-list li')).toContainText('Choose this folder on this PC');
   await expect(viewer.locator('#add-folder')).toBeHidden();
@@ -469,8 +488,10 @@ test('a read-only DeskLamp folder opens in viewer mode: searches at once, writes
   await expect(viewer.locator('#pv-canvas')).toBeVisible();
   expect(await viewer.evaluate(() => Object.keys(window.saved))).toEqual([]);
   // Stop viewing goes back to setup.
+  await openSettings(viewer);
   await viewer.locator('#viewer-leave').click();
   await expect(viewer.locator('#setup')).toBeVisible();
+  await openSettings(viewer);
   await expect(viewer.locator('#viewer-note')).toBeHidden();
   await expect(viewer.locator('#data')).toBeVisible();
   expect(errors).toEqual([]);
@@ -484,6 +505,7 @@ test('a viewer sees what to do when the shared index is from a different version
   await page.goto(PAGE);
   await page.locator('#pick-data').click();
   await expect(page.locator('#banner')).toContainText('different version of DeskLamp');
+  await openSettings(page);
   await expect(page.locator('#reindex')).toBeHidden();
 });
 
@@ -566,6 +588,10 @@ for (const scheme of ['light', 'dark']) {
     await page.addScriptTag({ path: join(import.meta.dirname, '..', 'node_modules', 'axe-core', 'axe.min.js') });
     const found = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)));
     expect(found).toEqual([]);
+    await openSettings(page);
+    await page.locator('#settings summary').click();
+    const inSettings = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)));
+    expect(inSettings).toEqual([]);
   });
 }
 
