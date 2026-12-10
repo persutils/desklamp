@@ -323,6 +323,23 @@ test('a document can be pinned to the start screen, and its reference copied', a
   await expect(page.locator('#start .doc')).toHaveCount(1);
 });
 
+test('steps through the matching pages of a document with a counter', async ({ page }) => {
+  await ready(page);
+  await search(page, 'gear');
+  const status = page.locator('#pv-head .match-nav [role="status"]');
+  await expect(status).toHaveText(/^Match 1 of \d+$/);
+  const total = Number((await status.textContent()).split(' of ')[1]);
+  expect(total).toBeGreaterThan(3);
+  await page.getByRole('button', { name: 'Next match in this document' }).click();
+  await expect(status).toHaveText(`Match 2 of ${total}`);
+  await page.keyboard.press('F3');
+  await page.keyboard.press('F3');
+  await page.keyboard.press('F3');
+  await expect(status).toHaveText(`Match 5 of ${total}`);
+  await page.keyboard.press('Shift+F3');
+  await expect(status).toHaveText(`Match 4 of ${total}`);
+});
+
 test('preview draws the page and highlights the words', async ({ page }) => {
   await ready(page);
   await search(page, 'MS28775-228');

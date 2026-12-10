@@ -221,3 +221,6 @@ header { position: relative; }
 #tips { color: var(--fg3); padding: 0 4px 8px; }
 #tips ul { margin: 4px 0; padding-left: 20px; }
 #tips button { min-height: 24px; padding: 0 4px; border: 0; background: transparent; font-weight: 400; color: var(--brand-fg); text-decoration: underline; }
+
+.match-nav { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 12px; }
+#pv-head .match-nav button { margin: 0; min-width: 28px; min-height: 28px; padding: 0; font-size: 16px; line-height: 16px; }
