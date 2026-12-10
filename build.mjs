@@ -51,6 +51,3 @@ console.log(`dist/DeskLamp.html ${(html.length / 1048576).toFixed(2)} MB`);
 mkdirSync(new URL('dist/site/', import.meta.url), { recursive: true });
 cpSync(new URL('public/', import.meta.url), new URL('dist/site/', import.meta.url), { recursive: true });
 writeFileSync(new URL('dist/site/index.html', import.meta.url), html);
-// The feature check page, beside the app so it runs on the same address.
-const check = swap(read('src/diagnostics.html'), '/*DIAGNOSTICS*/', () => read('src/diagnostics.js').replace(/^export \{\};\n/m, ''), 'add the feature check script');
-writeFileSync(new URL('dist/site/diagnostics.html', import.meta.url), check);

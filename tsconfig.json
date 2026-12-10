@@ -29,7 +29,6 @@
     "src/app/sources.js",
     "src/app/progress.js",
     "src/app/settings.js",
-    "src/app/start.js",
-    "src/diagnostics.js"
+    "src/app/start.js"
   ]
 }

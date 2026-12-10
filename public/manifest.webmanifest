@@ -54,18 +54,6 @@
           "type": "image/png"
         }
       ]
-    },
-    {
-      "name": "Feature check",
-      "short_name": "Check",
-      "url": "./diagnostics.html?shortcut=1",
-      "icons": [
-        {
-          "src": "icon-192.png",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
     }
   ]
 }
