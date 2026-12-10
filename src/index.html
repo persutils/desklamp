@@ -61,9 +61,11 @@
         <button id="rebuild">Rebuild from scratch</button>
         <span id="viewer-note" hidden>Viewing shared library <button id="viewer-leave" title="Forget the shared folder on this PC and go back to setup">Stop viewing</button></span>
       </div>
-      <h3 id="s-prob">Documents with problems</h3>
-      <p id="problems-none" class="hint">None.</p>
-      <ul id="problems-list" class="plain" aria-labelledby="s-prob"></ul>
+      <details id="problems">
+        <summary id="s-prob">Documents with problems (<span id="problems-count">0</span>)</summary>
+        <p id="problems-none" class="hint">None.</p>
+        <ul id="problems-list" class="plain" tabindex="0" role="region" aria-labelledby="s-prob"></ul>
+      </details>
     </section>
     <section aria-labelledby="s-folders">
       <h2 id="s-folders">Sources</h2>
