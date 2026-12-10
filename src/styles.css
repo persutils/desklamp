@@ -211,3 +211,10 @@ header { position: relative; }
 #start .doc span { display: block; font-size: 12px; line-height: 16px; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #start .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 #start .chip { border-radius: 16px; font-weight: 400; min-height: 28px; }
+
+#filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+#filters:empty { display: none; }
+.chip { min-height: 28px; padding: 0 8px 0 10px; border-radius: 14px; font-weight: 400; font-size: 12px; background: var(--bg1); }
+.chip b { font-weight: 600; }
+.chip .x { display: inline-block; margin-left: 4px; color: var(--fg2); }
+@media (forced-colors: active) { .chip { border: 1px solid ButtonText; } }
