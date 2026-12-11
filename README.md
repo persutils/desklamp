@@ -155,7 +155,7 @@ Everything is stored in this browser on this PC, and optionally also in an index
 - The remembered folder links, so folders do not need to be picked again where the browser allows it.
 - Settings such as sort order, recent searches and recently opened documents.
 
-Nothing is written into the document folders. The only file DeskLamp writes is the index file, and only once you choose one. It holds the index, page text, document details, corrections and open counts in one compressed file; folder links stay on each PC. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically. An index saved by an older release in the previous format is converted on first start, without reading the documents again.
+Nothing is written into the document folders. The only file DeskLamp writes is the index file, and only once you choose one. It holds the index, page text, document details, corrections and open counts in one compressed file; folder links stay on each PC. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically.
 
 ## Privacy and offline use
 

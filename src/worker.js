@@ -148,63 +148,6 @@ function discard(m) {
   }
 }
 
-/**
- * Builds the per-source indexes from the stored page text, for a saved index from before there was one per source.
- * With one source its old index is simply reused (see init); this is for several.
- * @param {any[]} docs
- */
-async function rebuildFromText(docs) {
-  indexes = new Map();
-  for (const document of docs) {
-    const t = await texts(Array.from({ length: document.pages }, (_, i) => document.id * PAGE_ID + i + 1));
-    indexOf(srcOf(document.path)).addAll(entries(document, [...t.values()]));
-    docCache.clear();
-  }
-  for (const id of indexes.keys()) dirty.add(id);
-}
-
-/**
- * Takes a single index that covered every source (formats 7 and older): with one source it is that source's index,
- * with several the indexes are rebuilt from the stored text, so no document has to be read again.
- * @param {string} json the old index @param {any[]} docs @returns {Promise<boolean>}
- */
-async function adopt(json, docs) {
-  const ids = new Set(docs.map((d) => srcOf(d.path)));
-  if (!ids.size) return false;
-  if (ids.size === 1) indexes = new Map([[[...ids][0], Index.loadJSON(json, OPTIONS)]]);
-  else await rebuildFromText(docs);
-  for (const id of indexes.keys()) dirty.add(id);
-  await handlers.save();
-  return true;
-}
-
-/** Moves a saved index from format 7 to one per source. @returns {Promise<boolean>} false if there is nothing to move */
-async function migrateSingle() {
-  const packed = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('index'));
-  if (!packed) return false;
-  const docs = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').getAll());
-  if (!(await adopt(await gunzip(packed), docs))) return false;
-  await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('index'));
-  return true;
-}
-
-/** Moves the saved indexes from gzip JSON (format 8) to typed arrays. @returns {Promise<boolean>} false if there is nothing to move */
-async function migrateJson() {
-  /** @type {[string, ArrayBuffer][]} */
-  const saved = [];
-  await tx(db, 'kv', 'readonly', (t) => {
-    const s = t.objectStore('kv');
-    s.getAllKeys(INDEX_KEYS).onsuccess = (e) => {
-      for (const k of /** @type {string[]} */ (/** @type {IDBRequest} */ (e.target).result)) s.get(k).onsuccess = (g) => saved.push([k.slice(6), /** @type {IDBRequest} */ (g.target).result]);
-    };
-  });
-  if (!saved.length) return false;
-  indexes = new Map();
-  for (const [id, packed] of saved) { indexes.set(id, Index.loadJSON(await gunzip(packed), OPTIONS)); dirty.add(id); }
-  await handlers.save();
-  return true;
-}
-
 /** Number of pages searchable now. */
 const pageCount = () => [...indexes.values()].reduce((n, i) => n + i.documentCount, 0);
 
@@ -265,8 +208,6 @@ const handlers = {
         for (const [id, packed] of saved) indexes.set(id, unpackIndex(packed));
         return { pages: pageCount(), settings, format: FORMAT };
       }
-      if (format === 8 && (await migrateJson())) return { pages: pageCount(), settings, format: FORMAT };
-      if (format === 7 && (await migrateSingle())) return { pages: pageCount(), settings, format: FORMAT };
     } catch { /* rebuild below */ }
     await handlers.reset();
     return { pages: 0, settings, format: FORMAT };
