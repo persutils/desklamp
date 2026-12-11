@@ -1074,11 +1074,10 @@ test('a folder that contains an existing source merges it without reading its do
   await expect(page.locator('#progress')).toBeEmpty();
   await openSettings(page);
 
-  // Picking the folder around it asks first, then merges: one source, only the new documents are read.
+  // Picking the folder around it merges at once: one source, only the new documents are read.
   await page.locator('#add-folder').click();
-  await expect(page.locator('#sources-plan')).toContainText(`${readable.length} documents already read are kept`);
-  await expect(page.locator('#sources-plan')).toContainText('2 more documents will be read');
-  await page.getByRole('button', { name: 'Merge and continue' }).click();
+  await expect(page.locator('#sources-note')).toContainText('"Cloud" now includes');
+  await expect(page.locator('#sources-note')).toContainText('Documents already read are kept');
   await expect(page.locator('#folders-list > li')).toHaveCount(1);
   await expect(page.locator('#folders-list > li')).toContainText('Merged from 1 folder');
   await expect(page.locator('#sources-plan')).toBeHidden();

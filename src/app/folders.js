@@ -136,7 +136,7 @@ async function useFolder(h, id) {
     const missing = sourceIds().filter((k) => !folders.has(k));
     id = missing.find((k) => k === h.name) ?? (folders.size ? undefined : missing[0]);
   }
-  if (id === undefined && folders.size && (await offerMerge(h))) return;
+  if (id === undefined && folders.size && (await overlap(h))) return;
   if (id === undefined) {
     if (!settings.sources && !folders.size) id = ''; // the first folder, as in earlier versions
     else {
@@ -177,9 +177,9 @@ async function relate(h) {
 
 /**
  * Handles a picked folder that overlaps an existing source. Inside one: say so (and bring back a subfolder that was left
- * out). Around some: show what merging does and wait for a go-ahead. @param {Folder} h @returns {Promise<boolean>} whether handled
+ * out). Around some: they become one source with it. @param {Folder} h @returns {Promise<boolean>} whether handled
  */
-async function offerMerge(h) {
+async function overlap(h) {
   const { children, inside } = await relate(h);
   if (inside) {
     const [k, prefix] = inside;
@@ -192,39 +192,23 @@ async function offerMerge(h) {
     return true;
   }
   if (!children.length) return false;
-  sourcesNote(`Checking "${h.name}"…`);
-  $('setup').hidden = true;
-  const t0 = performance.now();
-  const entries = await listWithProgress(h, `Checking "${h.name}"`);
-  timed(`list ${entries.length} files`, performance.now() - t0);
-  const fresh = entries.filter((e) => {
-    const c = children.find(([, prefix]) => e.path.startsWith(prefix));
-    if (!c) return true;
-    const rel = e.path.slice(c[1].length);
-    if (isLeftOut(c[0], rel)) return false;
-    const m = documents.get(inSource(c[0], rel));
-    return !m || m.size !== e.size || m.modified !== e.modified;
-  });
-  const kept = [...documents.values()].filter((m) => children.some(([k]) => sourceOf(m.path) === k)).length;
   const base = h.name.replace(/[:/\\]/g, '').trim() || 'Folder';
   const taken = sourceIds().filter((k) => !children.some(([c]) => c === k));
   let n = 1;
   while (taken.includes(n > 1 ? `${base} ${n}` : base)) n++;
-  plan = { kind: 'merge', h, id: n > 1 ? `${base} ${n}` : base, children, kept, count: fresh.length, bytes: fresh.reduce((t, e) => t + e.size, 0), names: children.map(([k]) => sourceLabel(k)) };
-  sourcesNote('');
-  showFolders(true);
+  sourcesNote(`"${h.name}" now includes ${children.map(([k]) => `"${sourceLabel(k)}"`).join(', ')}. Documents already read are kept.`);
+  await mergeFolders(h, n > 1 ? `${base} ${n}` : base, children);
   return true;
 }
 
-/** Folds the folders inside a picked folder into one source, keeping their documents and index data. */
-async function mergeFolders() {
-  const p = plan;
-  if (p?.kind !== 'merge') return;
-  plan = null;
+/**
+ * Folds the sources inside a picked folder into one source, keeping their documents and index data.
+ * @param {Folder} h @param {string} id @param {[string, string][]} children source ids with their path inside h
+ */
+async function mergeFolders(h, id, children) {
   trail('documents folders merged');
   gen++; // stop reading
   reading = null;
-  const { h, id, children } = p;
   const rest = (/** @type {string} */ k, /** @type {string} */ path) => (k ? path.slice(k.length + 1) : path);
   const moves = [...documents.values()].flatMap((m) => {
     const c = children.find(([k]) => sourceOf(m.path) === k);
@@ -249,7 +233,6 @@ async function mergeFolders() {
   next.splice(Math.min(first, next.length), 0, id);
   await saveIndex();
   await setSources(next, exclude, merged);
-  approved.add(id);
   refreshSoon(true);
   await connect(id);
 }
@@ -330,11 +313,7 @@ async function sync(entries, ids = sourceIds()) {
 // A first read of more than this waits for a go-ahead, since online-only files are downloaded when read.
 const BIG_COUNT = 2000, BIG_BYTES = 4 * 1073741824;
 /** @type {Set<string>} sources whose next large read is already approved */ const approved = new Set();
-/**
- * What is waiting for a go-ahead in Settings: merging folders into a picked one, or a large read.
- * @type {null | {kind: 'merge', h: Folder, id: string, children: [string, string][], kept: number, count: number, bytes: number, names: string[]}
- *   | {kind: 'read', ids: string[], entries: Entry[], count: number, bytes: number}}
- */
+/** A large read waiting for a go-ahead in Settings. @type {null | {kind: 'read', ids: string[], entries: Entry[], count: number, bytes: number}} */
 let plan = null;
 /** Documents per top-level subfolder of each source, from the last look at its folder ("" = files directly inside). @type {Map<string, Map<string, {n: number, newest: number}>>} */
 const listings = new Map();

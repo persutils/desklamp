@@ -37,7 +37,7 @@ Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part
 
 ### Sources and scope
 
-- A source is one folder of documents. Several sources can be added, merged into one, or removed. Removing a source only forgets it in DeskLamp, never deletes files.
+- A source is one folder of documents. Several sources can be added or removed. Adding a folder that holds sources already added makes them one source, keeping the documents already read; adding a folder inside a source reports that it is already included. Removing a source only forgets it in DeskLamp, never deletes files.
 - Subfolders can be left out of a source individually.
 - The scope button limits a search to everything, one source, or one folder.
 
@@ -133,7 +133,7 @@ The app is plain JavaScript with no bundler. At build time the files are joined 
 | `src/app/results.js` | Search, result list, sorting, editing a document's details, preview |
 | `src/app/recents.js` | Recent searches and documents, start screen |
 | `src/app/scope.js` | Search scope, preview page and match stepping, highlights |
-| `src/app/sources.js` | The sources list in Settings, merge and subfolder choices |
+| `src/app/sources.js` | The sources list in Settings, subfolder choices, and the go-ahead for a large first read |
 | `src/app/progress.js` | Waiting and progress bars, status line, support report |
 | `src/app/indexfile.js` | Saving the index to a chosen file and loading it, including newer copies saved by another PC |
 | `src/app/settings.js` | The Settings page and its shortcuts |
