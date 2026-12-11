@@ -20,6 +20,9 @@ const FORMAT = 9;
 /** Source name of a document path: "name:folder/file.pdf", or '' for the first source ("folder/file.pdf"). @param {string} path */
 const srcOf = (path) => { const i = path.indexOf(':'); return i < 0 ? '' : path.slice(0, i); };
 const INDEX_KEYS = IDBKeyRange.bound('index:', 'index:\uffff');
+/** The typed arrays of a PackedIndex, in the order they are written to an index file, and their types. */
+const ARRAYS = /** @type {const} */ (['masks', 'lens', 'ids', 'freqs']);
+const TYPES = [Uint8Array, Uint32Array, Uint32Array, Uint16Array];
 
 /** @param {string} s @returns {Promise<ArrayBuffer>} gzip-compressed text */
 const gzip = (s) => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
@@ -371,6 +374,75 @@ const handlers = {
         t.objectStore('kv').put(FORMAT, 'format');
       });
     }
+  },
+
+  /**
+   * Everything another PC needs, as one gzip file: a length-prefixed JSON header (settings, groups, documents, and each
+   * index without its typed arrays), then the typed arrays of each index, then each document's stored page text.
+   */
+  async exportBlob() {
+    await handlers.save();
+    /** @type {any[]} */ let documents = [];
+    /** @type {number[]} */ let keys = [];
+    /** @type {ArrayBuffer[]} */ let blocks = [];
+    /** @type {string[]} */ let indexKeys = [];
+    /** @type {PackedIndex[]} */ let packed = [];
+    await tx(db, ['documents', 'pages', 'kv'], 'readonly', (t) => {
+      const res = (/** @type {Event} */ e) => /** @type {IDBRequest} */ (e.target).result;
+      t.objectStore('documents').getAll().onsuccess = (e) => { documents = res(e); };
+      t.objectStore('pages').getAllKeys().onsuccess = (e) => { keys = res(e); };
+      t.objectStore('pages').getAll().onsuccess = (e) => { blocks = res(e); };
+      t.objectStore('kv').getAllKeys(INDEX_KEYS).onsuccess = (e) => { indexKeys = res(e); };
+      t.objectStore('kv').getAll(INDEX_KEYS).onsuccess = (e) => { packed = res(e); };
+    });
+    const header = new TextEncoder().encode(JSON.stringify({
+      kind: 'desklamp-index', format: FORMAT, settings, groups, opens: [...opens], documents,
+      indexes: indexKeys.map((k, i) => ({ id: k.slice(6), meta: packed[i].meta, terms: packed[i].terms, sizes: ARRAYS.map((a) => packed[i][a].length) })),
+      pages: keys, pageBytes: blocks.map((b) => b.byteLength),
+    }));
+    /** @type {BlobPart[]} */
+    const parts = [new Uint32Array([header.length]), header];
+    for (const p of packed) for (const a of ARRAYS) parts.push(/** @type {ArrayBufferView<ArrayBuffer>} */ (p[a]));
+    parts.push(...blocks);
+    return new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  },
+
+  /**
+   * Replaces this PC's index with one saved by exportBlob. Returns what the page needs, or null if the file is not an
+   * index this version can use. @param {{blob: Blob}} a
+   */
+  async importBlob({ blob }) {
+    const buf = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const size = new DataView(buf).getUint32(0, true);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size)));
+    if (meta.kind !== 'desklamp-index' || meta.format !== FORMAT) return null;
+    let at = 4 + size;
+    /** @param {number} bytes */
+    const take = (bytes) => { const b = buf.slice(at, at + bytes); at += bytes; return b; };
+    /** @type {[string, PackedIndex][]} */
+    const saved = meta.indexes.map((/** @type {any} */ x) => {
+      const [masks, lens, ids, freqs] = ARRAYS.map((a, i) => new TYPES[i](take(x.sizes[i] * TYPES[i].BYTES_PER_ELEMENT)));
+      return [x.id, { meta: x.meta, terms: x.terms, masks, lens, ids, freqs }];
+    });
+    await handlers.reset();
+    for (let i = 0; i < meta.pages.length; i += 200) {
+      const batch = meta.pages.slice(i, i + 200).map((/** @type {number} */ id, /** @type {number} */ k) => [id, take(meta.pageBytes[i + k])]);
+      await tx(db, 'pages', 'readwrite', (t) => { for (const [id, b] of batch) t.objectStore('pages').put(b, id); });
+    }
+    settings = { fixes: {}, typeNames: {}, ...meta.settings };
+    groups = meta.groups || [];
+    opens = new Map(meta.opens || []);
+    await tx(db, ['documents', 'kv'], 'readwrite', (t) => {
+      for (const m of meta.documents) t.objectStore('documents').put(m, m.path);
+      const kv = t.objectStore('kv');
+      for (const [id, p] of saved) kv.put(p, `index:${id}`);
+      kv.put(settings, 'settings');
+      kv.put(groups, 'groups');
+      kv.put([...opens], 'opens');
+      kv.put(FORMAT, 'format');
+    });
+    indexes = new Map(saved.map(([id, p]) => [id, unpackIndex(p)]));
+    return { documents: meta.documents, settings, groups };
   },
 
   /**

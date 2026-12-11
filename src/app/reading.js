@@ -11,7 +11,7 @@ async function readAll(todo, g) {
   const st = reading = { done: 0, total: todo.length, bytes: 0, totalBytes: todo.reduce((s, e) => s + e.size, 0), start: performance.now() };
   const readers = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
   let next = 0;
-  let saved = performance.now();
+  let saved = performance.now(), pushed = performance.now();
   showStatus();
   await loadPdf();
   await Promise.all(Array.from({ length: readers }, async () => {
@@ -24,6 +24,7 @@ async function readAll(todo, g) {
       showStatus();
       refreshSoon();
       if (performance.now() - saved > 120000) { saved = performance.now(); await saveIndex(); }
+      if (performance.now() - pushed > 600000) { pushed = performance.now(); pushIndex(); }
     }
     w.destroy();
   }));
