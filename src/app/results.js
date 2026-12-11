@@ -11,15 +11,12 @@ async function runSearch(keepId = 0) {
     const { text: q, filters } = parseFilters($('q').value);
     showChips(filters);
     const t0 = performance.now();
-    const pf = contentFilter(filters);
-    const byFilter = filters.some((f) => f.key !== 'page' && !CONTENT_KEYS.includes(f.key));
+    const byFilter = filters.some((f) => f.key !== 'page');
     const ids = (/** @type {(m: Doc) => boolean} */ keep) => [...documents.values()].filter(keep).map((m) => m.id);
-    if (pf) await prepareGroups(ids((m) => !m.error && inScope(m) && passes(m, filters)));
-    const r = !q.trim() && pf ? await call('groupPages', { pf, docs: ids((m) => !m.error && inScope(m) && passes(m, filters)) }) : !q.trim() && filters.length ? filterOnly(filters) : q.trim() ? await call('search', {
+    const r = !q.trim() && filters.length ? filterOnly(filters) : q.trim() ? await call('search', {
       q,
       docs: byFilter ? ids((m) => passes(m, filters)) : undefined,
       scoped: scope ? ids((m) => inScope(m)) : undefined,
-      pf,
     }) : null;
     if (r && filters.some((f) => f.key === 'page')) { r.hits = r.hits.filter((/** @type {Hit} */ h) => pagePasses(pageOf(h.id), filters)); r.total = r.hits.length; }
     if (r) { timed('search', performance.now() - t0); trail(`search, ${r.total} matching pages`); }
@@ -195,7 +192,6 @@ function render(keepId = 0) {
   $('q').setAttribute('aria-expanded', String(!!res?.hits.length));
   $('empty').textContent = res && !res.hits.length ? `No results for “${$('q').value.trim()}”${scope ? ` in ${scopeName()}` : ''}.` : '';
   renderTips();
-  renderParts();
   $('sortbar').hidden = !res?.hits.length;
   $('sort').value = sortBy;
   if (!res?.hits.length) { selected = 0; $('types').replaceChildren(); showStatus(); preview(); return; }

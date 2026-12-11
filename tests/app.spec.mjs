@@ -485,7 +485,7 @@ test('preview draws the page and highlights the words', async ({ page }) => {
   })).toBeGreaterThan(50);
 });
 
-test('the main window is only search and one Settings button; Settings holds the statistics and controls', async ({ page }) => {
+test('the main window is only search and one Settings button; Settings holds the controls', async ({ page }) => {
   await ready(page);
   await expect(page.locator('#settings')).toBeHidden();
   for (const id of ['#reindex', '#add-folder', '#copy-details']) await expect(page.locator(id)).toBeHidden();
@@ -493,9 +493,7 @@ test('the main window is only search and one Settings button; Settings holds the
   await openSettings(page);
   await expect(page.locator('#q')).toBeHidden();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
-  await expect(page.locator('#tiles-lib')).toContainText(`Documents${READABLE}`);
-  await expect(page.locator('#tiles-lib')).toContainText('With problems3');
-  await expect(page.locator('#tiles-pc')).toContainText('Storage used');
+  await expect(page.locator('#problems-count')).toHaveText('3');
   await expect(page.locator('#reindex')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#settings')).toBeHidden();
@@ -718,73 +716,6 @@ async function saveAsOldFormat(page, real, format = 7) {
     db.close();
   }, { keep: real, format });
 }
-
-test('an index saved before there was one per source is reused without reading documents again', async ({ page }) => {
-  const folder = join(dir, 'Migrated');
-  writeDocuments(folder);
-  await ready(page, folder);
-  await saveAsOldFormat(page, true);
-  await page.reload();
-  await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
-  expect(await page.evaluate(() => window.progress.some((p) => p.includes('Reading documents')))).toBe(false);
-  await search(page, 'oscillator unit');
-  expect(await topHit(page)).toBe('Oscillator Unit OU-200.pdf p1');
-  const keys = await page.evaluate(async () => {
-    const db = await new Promise((resolve) => { const r = indexedDB.open('desklamp', 2); r.onsuccess = () => resolve(r.result); });
-    return new Promise((resolve) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => resolve(r.result.filter((k) => /^(index|format)/.test(k))); });
-  });
-  expect(keys).toEqual(['format', 'index:']);
-});
-
-test('an index saved as JSON is converted without reading documents again', async ({ page }) => {
-  const folder = join(dir, 'Converted');
-  writeDocuments(folder);
-  await ready(page, folder);
-  await saveAsOldFormat(page, true, 8);
-  await page.reload();
-  await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
-  expect(await page.evaluate(() => window.progress.some((p) => p.includes('Reading documents')))).toBe(false);
-  await search(page, 'oscillator unit');
-  expect(await topHit(page)).toBe('Oscillator Unit OU-200.pdf p1');
-  const saved = await page.evaluate(async () => {
-    const db = await new Promise((resolve) => { const r = indexedDB.open('desklamp', 2); r.onsuccess = () => resolve(r.result); });
-    const kv = db.transaction('kv').objectStore('kv');
-    const get = (k) => new Promise((resolve) => { const r = kv.get(k); r.onsuccess = () => resolve(r.result); });
-    const index = await get('index:');
-    return { format: await get('format'), packed: index?.ids instanceof Uint32Array };
-  });
-  expect(saved).toEqual({ format: 9, packed: true });
-});
-
-test('an index of several sources saved the old way is rebuilt from the stored text, not the documents', async ({ browser }) => {
-  const readable = Object.keys(DOCS).filter((n) => !n.includes('/'));
-  const b64 = (name) => readFileSync(join(dir, 'Documents', name)).toString('base64');
-  const extra = makePdf([['Lamp shade sequence', 'Turn in a star pattern']], 'Lamp Guide').toString('base64');
-  const folders = [
-    { name: 'Documents', files: Object.fromEntries(readable.map((n) => [n, b64(n)])) },
-    { name: 'Extra', files: { 'Lamp Guide.pdf': extra } },
-  ];
-  const page = await (await browser.newContext()).newPage();
-  await page.addInitScript(fakeDocumentFolders, folders);
-  await page.goto(PAGE);
-  await page.locator('#pick').click();
-  await expect(page.locator('#count')).toContainText(`${readable.length} documents`, { timeout: 30000 });
-  await openSettings(page);
-  await page.locator('#add-folder').click();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
-  await expect(page.locator('#progress')).toBeEmpty();
-  await saveAsOldFormat(page, false);
-  await page.evaluate(() => { window.progress = []; });
-  const reopened = await page.context().newPage();
-  await reopened.addInitScript(fakeDocumentFolders, []);
-  await reopened.goto(PAGE); // same origin, same storage: starts with the older saved index
-  await expect(reopened.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
-  await search(reopened, 'lamp shade');
-  expect(await topHit(reopened)).toBe('Extra:Lamp Guide.pdf p1');
-  await search(reopened, '45-1120');
-  expect(await topHit(reopened)).toBe('Oscillator Unit OU-200.pdf p2');
-});
 
 test('shows the name from the first page, and corrections are kept and searchable', async ({ page }) => {
   await ready(page);
@@ -1010,15 +941,6 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   }, [label]);
   await page.locator('#folders-list li').getByRole('button', { name: /^Check for changes/ }).click();
   await expect(page.locator('#reading-note')).toContainText('1 new, 1 changed, 1 removed');
-  await page.locator('#changes summary').click();
-  const list = page.locator('#changes-list');
-  await expect(list).toContainText('Changed (1)');
-  await expect(list).toContainText('Lamp Guide.pdf');
-  await expect(list).toContainText('Text unchanged');
-  await expect(list).toContainText('New (1)');
-  await expect(list).toContainText('Label Guide.pdf');
-  await expect(list).toContainText('Removed (1)');
-  await expect(list).toContainText('Shelf Bracket.pdf');
   expect(await page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await page.keyboard.press('Escape');
   await search(page, 'orange marker');
@@ -1085,11 +1007,10 @@ test('a folder that contains an existing source merges it without reading its do
   await expect(page.locator('#progress')).toBeEmpty();
   await openSettings(page);
 
-  // Picking the folder around it asks first, then merges: one source, only the new documents are read.
+  // Picking the folder around it merges at once: one source, only the new documents are read.
   await page.locator('#add-folder').click();
-  await expect(page.locator('#sources-plan')).toContainText(`${readable.length} documents already read are kept`);
-  await expect(page.locator('#sources-plan')).toContainText('2 more documents will be read');
-  await page.getByRole('button', { name: 'Merge and continue' }).click();
+  await expect(page.locator('#sources-note')).toContainText('"Cloud" now includes');
+  await expect(page.locator('#sources-note')).toContainText('Documents already read are kept');
   await expect(page.locator('#folders-list > li')).toHaveCount(1);
   await expect(page.locator('#folders-list > li')).toContainText('Merged from 1 folder');
   await expect(page.locator('#sources-plan')).toBeHidden();
@@ -1206,41 +1127,6 @@ test('first run explains when the browser cannot choose folders', async ({ page 
   await expect(page.locator('#pick-unsupported')).toContainText('Microsoft Edge or Google Chrome');
 });
 
-test('part numbers and groups are found from headings, with names, and filter results', async ({ page }) => {
-  await ready(page);
-  // Detection of part-number-like tokens and their names.
-  const found = await page.evaluate(() => ({
-    parts: partsIn('Clip ZP-6630 qty 1 on 2026-03-15, section 9.8.7, page 10-20, plain 1500 rpm, DOC-12-MA-0034').join(' '),
-    rows: partRows('Screwdriver\nTL-2201\nMeasuring tape  TL-2202  1\nDrive belt ZP-5520 2').map((r) => `${r.name}|${r.number}`),
-    flags: Array.from(pageFlags(['2 Tools\nTL-2201', 'Tape TL-2202', '3 Other\nZP-1111'], [{ words: ['tools'] }])),
-  }));
-  expect(found.parts).toBe('ZP-6630 DOC-12-MA-0034');
-  expect(found.rows).toEqual(['Screwdriver|TL-2201', 'Measuring tape|TL-2202', 'Drive belt|ZP-5520']);
-  expect(found.flags).toEqual([129, 129, 128]);
-  // Set the groups in Settings.
-  await openSettings(page);
-  await page.locator('#groups-text').fill('Parts: spare parts\nEquipment: tools');
-  await page.locator('#groups-save').click();
-  await expect(page.locator('#groups-note')).toContainText('Saved 2 groups');
-  await page.locator('#settings-back').click();
-  await search(page, 'zephyr group:parts');
-  await expect(page.locator('#filters .chip')).toHaveText(/Group.*parts/);
-  await expect(page.locator('#parts')).toBeVisible();
-  const rows = await page.locator('#parts li').evaluateAll((l) => l.map((x) => x.querySelector('span')?.textContent + '|' + x.querySelector('.num')?.textContent));
-  expect(rows).toEqual(expect.arrayContaining(['Zephyr filter cartridge|ZP-4410-02', 'Zephyr drive belt|ZP-5520', 'Zephyr clip kit|ZP-6630']));
-  expect(rows.some((r) => r.includes('TL-22'))).toBe(false);
-  // Pages: spare parts page 3 and page 4 before the next numbered heading (the seal kit line); not the upkeep line.
-  expect((await page.locator('#results .opt:not(.more) .p').allInnerTexts()).sort()).toEqual(['p. 3', 'p. 4']);
-  await search(page, 'group:equipment');
-  expect(await page.locator('#parts .num').allInnerTexts()).toEqual(['TL-2201', 'TL-2202']);
-  await search(page, 'zephyr has:part');
-  await expect(page.locator('#results .opt:not(.more)')).toHaveCount(3);
-  await search(page, 'group:nothing');
-  await expect(page.locator('#results .opt')).toHaveCount(0);
-  await page.locator('#q').fill('group:');
-  await expect(page.locator('#filter-pop')).toContainText('Equipment');
-});
-
 test('placeholder shapes clear once content is shown and stop animating with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = await ready(page);
@@ -1248,9 +1134,8 @@ test('placeholder shapes clear once content is shown and stop animating with red
   await expect(page.locator('#results-sk')).toBeHidden();
   await expect(page.locator('#list')).not.toHaveAttribute('aria-busy', 'true');
   await page.locator('#settings-open').click();
-  await expect(page.locator('#tiles-pc dd').first()).not.toHaveText('');
+  await expect(page.locator('#problems-count')).toHaveText('3');
   await expect(page.locator('#settings .sk')).toHaveCount(0);
-  await expect(page.locator('#tiles-pc')).not.toHaveAttribute('aria-busy', 'true');
   const anim = await page.evaluate(() => {
     const i = document.createElement('i');
     i.className = 'sk';
@@ -1399,13 +1284,19 @@ test('the index is saved to a chosen file, and another PC opens it instead of re
   await expect(b.locator('#file-state')).toContainText('by another PC');
   await expect(b.locator('#folders-list li')).toHaveCount(1);
 
-  // Groups saved on one PC reach the other when it comes back to DeskLamp.
-  await a.locator('#groups-text').fill('Parts: spare parts');
-  await a.locator('#groups-save').click();
+  // A correction saved on one PC reaches the other when it comes back to DeskLamp.
+  await a.locator('#settings-back').click();
+  await search(a, 'oscillator unit');
+  await a.keyboard.press('F2');
+  await a.locator('#edit-title').fill('Bench oscillator');
+  await a.locator('#edit button[value="save"]').click();
   await expect.poll(() => a.evaluate(() => window.indexData.t)).toBeGreaterThan(saved.t);
   const newer = await a.evaluate(() => window.indexData);
   await b.evaluate((d) => { window.setIndexFile(d); document.dispatchEvent(new Event('visibilitychange')); }, newer);
-  await expect(b.locator('#groups-text')).toHaveValue('Parts: spare parts');
+  await b.locator('#settings-back').click();
+  await search(b, 'oscillator unit');
+  await expect(b.locator('#results .top h2')).toHaveText('Bench oscillator');
+  await openSettings(b);
 
   await b.locator('#file-stop').click();
   await expect(b.locator('#file-state')).toContainText('No index file');

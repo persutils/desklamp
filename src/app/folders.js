@@ -44,7 +44,7 @@ async function showAccess() {
 async function connect(only) {
   await showAccess();
   let any = false;
-  const total = { at: Date.now(), added: 0, changed: 0, removed: 0, items: /** @type {Change[]} */ ([]) };
+  const total = { at: Date.now(), added: 0, changed: 0, removed: 0 };
   for (const id of only === undefined ? sourceIds() : [only]) {
     const d = folders.get(id);
     if (!d || !(await granted(d, 'read'))) continue;
@@ -55,12 +55,10 @@ async function connect(only) {
     listings.set(id, subfolderCounts(all));
     const f = await sync(all.filter((e) => !isLeftOut(id, e.path)).map((e) => ({ ...e, path: inSource(id, e.path) })), [id]);
     total.added += f.added; total.changed += f.changed; total.removed += f.removed;
-    total.items.push(...f.items);
   }
   if (any) {
     watchSources();
     lastCheck = total;
-    if (total.items.length) { lastChanges = total; kvPut('lastChanges', total); }
     scheduleSettings();
   }
   return any;
@@ -138,7 +136,7 @@ async function useFolder(h, id) {
     const missing = sourceIds().filter((k) => !folders.has(k));
     id = missing.find((k) => k === h.name) ?? (folders.size ? undefined : missing[0]);
   }
-  if (id === undefined && folders.size && (await offerMerge(h))) return;
+  if (id === undefined && folders.size && (await overlap(h))) return;
   if (id === undefined) {
     if (!settings.sources && !folders.size) id = ''; // the first folder, as in earlier versions
     else {
@@ -179,9 +177,9 @@ async function relate(h) {
 
 /**
  * Handles a picked folder that overlaps an existing source. Inside one: say so (and bring back a subfolder that was left
- * out). Around some: show what merging does and wait for a go-ahead. @param {Folder} h @returns {Promise<boolean>} whether handled
+ * out). Around some: they become one source with it. @param {Folder} h @returns {Promise<boolean>} whether handled
  */
-async function offerMerge(h) {
+async function overlap(h) {
   const { children, inside } = await relate(h);
   if (inside) {
     const [k, prefix] = inside;
@@ -194,39 +192,23 @@ async function offerMerge(h) {
     return true;
   }
   if (!children.length) return false;
-  sourcesNote(`Checking "${h.name}"…`);
-  $('setup').hidden = true;
-  const t0 = performance.now();
-  const entries = await listWithProgress(h, `Checking "${h.name}"`);
-  timed(`list ${entries.length} files`, performance.now() - t0);
-  const fresh = entries.filter((e) => {
-    const c = children.find(([, prefix]) => e.path.startsWith(prefix));
-    if (!c) return true;
-    const rel = e.path.slice(c[1].length);
-    if (isLeftOut(c[0], rel)) return false;
-    const m = documents.get(inSource(c[0], rel));
-    return !m || m.size !== e.size || m.modified !== e.modified;
-  });
-  const kept = [...documents.values()].filter((m) => children.some(([k]) => sourceOf(m.path) === k)).length;
   const base = h.name.replace(/[:/\\]/g, '').trim() || 'Folder';
   const taken = sourceIds().filter((k) => !children.some(([c]) => c === k));
   let n = 1;
   while (taken.includes(n > 1 ? `${base} ${n}` : base)) n++;
-  plan = { kind: 'merge', h, id: n > 1 ? `${base} ${n}` : base, children, kept, count: fresh.length, bytes: fresh.reduce((t, e) => t + e.size, 0), names: children.map(([k]) => sourceLabel(k)) };
-  sourcesNote('');
-  showFolders(true);
+  sourcesNote(`"${h.name}" now includes ${children.map(([k]) => `"${sourceLabel(k)}"`).join(', ')}. Documents already read are kept.`);
+  await mergeFolders(h, n > 1 ? `${base} ${n}` : base, children);
   return true;
 }
 
-/** Folds the folders inside a picked folder into one source, keeping their documents and index data. */
-async function mergeFolders() {
-  const p = plan;
-  if (p?.kind !== 'merge') return;
-  plan = null;
+/**
+ * Folds the sources inside a picked folder into one source, keeping their documents and index data.
+ * @param {Folder} h @param {string} id @param {[string, string][]} children source ids with their path inside h
+ */
+async function mergeFolders(h, id, children) {
   trail('documents folders merged');
   gen++; // stop reading
   reading = null;
-  const { h, id, children } = p;
   const rest = (/** @type {string} */ k, /** @type {string} */ path) => (k ? path.slice(k.length + 1) : path);
   const moves = [...documents.values()].flatMap((m) => {
     const c = children.find(([k]) => sourceOf(m.path) === k);
@@ -251,7 +233,6 @@ async function mergeFolders() {
   next.splice(Math.min(first, next.length), 0, id);
   await saveIndex();
   await setSources(next, exclude, merged);
-  approved.add(id);
   refreshSoon(true);
   await connect(id);
 }
@@ -286,11 +267,10 @@ async function removeSource(id) {
  * Brings the index up to date with the given folders: read only new or changed documents (by size and
  * modified time), drop deleted ones. Documents from other folders are left alone.
  * @param {Entry[]} entries @param {string[]} [ids] the sources these files come from
- * @returns {Promise<{added: number, changed: number, removed: number, items: Change[]}>}
+ * @returns {Promise<{added: number, changed: number, removed: number}>}
  */
 async function sync(entries, ids = sourceIds()) {
-  const found = { added: 0, changed: 0, removed: 0, items: /** @type {Change[]} */ ([]) };
-  batch = found.items;
+  const found = { added: 0, changed: 0, removed: 0 };
   if (plan?.kind === 'read') plan = null;
   const g = gen;
   for (const path of files.keys()) if (ids.includes(sourceOf(path))) files.delete(path);
@@ -302,7 +282,6 @@ async function sync(entries, ids = sourceIds()) {
   for (const [i, m] of gone.entries()) {
     setWait('update', `Removing deleted documents from the index: ${i + 1} of ${gone.length}`, i / gone.length, { quick: true });
     await call('remove', { document: m });
-    batch.push({ path: m.path, status: 'removed', pages: m.pages });
     documents.delete(m.path);
     byId.delete(m.id);
     changed = true;
@@ -331,16 +310,10 @@ async function sync(entries, ids = sourceIds()) {
   return found;
 }
 
-/** Files found new, changed or removed by the check in progress. @type {Change[]} */
-let batch = [];
 // A first read of more than this waits for a go-ahead, since online-only files are downloaded when read.
 const BIG_COUNT = 2000, BIG_BYTES = 4 * 1073741824;
 /** @type {Set<string>} sources whose next large read is already approved */ const approved = new Set();
-/**
- * What is waiting for a go-ahead in Settings: merging folders into a picked one, or a large read.
- * @type {null | {kind: 'merge', h: Folder, id: string, children: [string, string][], kept: number, count: number, bytes: number, names: string[]}
- *   | {kind: 'read', ids: string[], entries: Entry[], count: number, bytes: number}}
- */
+/** A large read waiting for a go-ahead in Settings. @type {null | {kind: 'read', ids: string[], entries: Entry[], count: number, bytes: number}} */
 let plan = null;
 /** Documents per top-level subfolder of each source, from the last look at its folder ("" = files directly inside). @type {Map<string, Map<string, {n: number, newest: number}>>} */
 const listings = new Map();
@@ -361,53 +334,7 @@ const sourcesNote = (text) => { $('sources-note').textContent = text; };
 
 /** What the last check found, shown in Settings. @type {Check|null} */
 let lastCheck = null;
-/** The latest check that found anything, kept between visits (only this one, no history). @type {Check|null} */
-let lastChanges = null; // restored at the start of the page (start.js)
-const fmtBytes = (/** @type {number} */ n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString()} KB`);
 const fmtWhen = (/** @type {number} */ t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-/** What differs between two versions of a file, in plain words. @param {Change} c @returns {string[]} */
-function changeNotes(c) {
-  const { before: b, after: a } = c;
-  if (!b || !a) return [];
-  const notes = [];
-  if (c.changedPages === 0 && b.pages === a.pages) notes.push('Text unchanged (file saved again)');
-  if (c.changedPages) notes.push(`About ${c.changedPages.toLocaleString()} ${c.changedPages === 1 ? 'page differs' : 'pages differ'}`);
-  if (b.pages !== a.pages) notes.push(`Pages ${b.pages.toLocaleString()} → ${a.pages.toLocaleString()}`);
-  if (b.rev !== a.rev) notes.push(`Revision ${b.rev || 'none'} → ${a.rev || 'none'}`);
-  if (b.title !== a.title) notes.push('Title changed');
-  if (b.size !== a.size) notes.push(`Size ${fmtBytes(b.size)} → ${fmtBytes(a.size)}`);
-  notes.push(`Modified ${fmtWhen(b.modified)} → ${fmtWhen(a.modified)}`);
-  return notes;
-}
-const MAX_LISTED = 100;
-/** Fills the list of files found by the latest check that found any. */
-function showChanges() {
-  const shown = lastCheck?.items.length ? lastCheck : lastChanges;
-  $('changes').hidden = !shown;
-  if (!shown) return;
-  $('changes-count').textContent = shown.items.length.toLocaleString();
-  $('changes-when').textContent = shown === lastCheck ? '' : `From the last check that found changes, ${fmtWhen(shown.at)}.`;
-  $('changes-when').hidden = shown === lastCheck;
-  /** @type {Node[]} */ const out = [];
-  for (const [status, label] of /** @type {const} */ ([['changed', 'Changed'], ['new', 'New'], ['removed', 'Removed']])) {
-    const items = shown.items.filter((c) => c.status === status);
-    if (!items.length) continue;
-    const h = document.createElement('h3');
-    h.textContent = `${label} (${items.length.toLocaleString()})`;
-    const ul = document.createElement('ul');
-    for (const c of items.slice(0, MAX_LISTED)) {
-      const li = document.createElement('li');
-      li.append(shownPath(c.path));
-      const notes = changeNotes(c);
-      if (status === 'new') notes.push(`${c.pages.toLocaleString()} ${c.pages === 1 ? "page" : "pages"}`);
-      for (const n of notes) { const sm = document.createElement('small'); sm.textContent = n; li.append(sm); }
-      ul.append(li);
-    }
-    if (items.length > MAX_LISTED) { const li = document.createElement('li'); li.textContent = `and ${(items.length - MAX_LISTED).toLocaleString()} more`; ul.append(li); }
-    out.push(h, ul);
-  }
-  $('changes-list').replaceChildren(...out);
-}
 /** Plain-language summary of the last check. */
 function checkNote() {
   if (!lastCheck) return '';

@@ -56,49 +56,6 @@ async function openDocument(m) {
 }
 
 /** Suggestions shown when a search finds nothing. */
-/** The part numbers, with their names, found on the pages of the results when a group or part filter is on. */
-function renderParts() {
-  const box = $('parts');
-  box.replaceChildren();
-  const rows = /** @type {{name: string, number: string, id: number}[]} */ (res?.parts || []);
-  box.hidden = !rows.length;
-  if (!rows.length) return;
-  const head = document.createElement('div');
-  head.className = 'hd';
-  const h = document.createElement('h2');
-  h.id = 'parts-h';
-  h.textContent = `Part numbers on these pages (${rows.length}${rows.length >= 100 ? '+' : ''})`;
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.textContent = 'Copy all';
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(rows.map((r) => `${r.name}\t${r.number}`).join('\n')); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy failed'; }
-    setTimeout(() => { copy.textContent = 'Copy all'; }, 2000);
-  };
-  head.append(h, copy);
-  const ul = document.createElement('ul');
-  ul.className = 'plain';
-  ul.setAttribute('aria-labelledby', 'parts-h');
-  for (const r of rows) {
-    const li = document.createElement('li');
-    const find = document.createElement('button');
-    find.type = 'button';
-    find.className = 'num';
-    find.textContent = r.number;
-    find.title = 'Search for this number everywhere';
-    find.onclick = () => { $('q').value = r.number; $('q').focus(); runSearch(); };
-    const name = document.createElement('span');
-    name.textContent = r.name;
-    const m = byId.get(documentOf(r.id));
-    const where = document.createElement('span');
-    where.className = 'where';
-    where.textContent = `${m ? display(m) : ''} · p. ${pageOf(r.id)}`;
-    li.append(name, find, where);
-    ul.append(li);
-  }
-  box.append(head, ul);
-}
-
 function renderTips() {
   const box = $('tips');
   box.replaceChildren();

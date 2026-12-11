@@ -6,15 +6,10 @@
  * @typedef {{id: number, path: string, name: string, title: string, size: number, modified: number, pages: number, empty: number,
  *   error?: string, rev?: string, sections?: any[][], detected?: boolean, printed?: string[]}} Doc
  */
-/**
- * One file found by a check. A changed file keeps what it looked like before and after; changedPages is a rough count.
- * @typedef {{path: string, status: 'new'|'changed'|'removed', pages: number, before?: Version, after?: Version, changedPages?: number}} Change
- * @typedef {{size: number, modified: number, pages: number, title: string, rev: string}} Version
- * @typedef {{at: number, added: number, changed: number, removed: number, items: Change[]}} Check
- */
+/** What a check found. @typedef {{at: number, added: number, changed: number, removed: number}} Check */
 /** @typedef {{id: number, tier: number, terms: string[]}} Hit */
 /** @typedef {FileSystemDirectoryHandle & {queryPermission(o: object): Promise<string>, requestPermission(o: object): Promise<string>}} Folder */
-/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, matched?: number[], parts?: {name: string, number: string, id: number}[]}} Results */
+/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, matched?: number[]}} Results */
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 
@@ -48,8 +43,6 @@ let indexFormat = 0; // version of the saved index layout
  * @type {{fixes: Record<string, {title?: string, rev?: string, type?: string}>, typeNames: Record<string, string>, sources?: string[], exclude?: Record<string, string[]>, merged?: Record<string, string[]>}}
  */
 let settings = { fixes: {}, typeNames: {} };
-/** Groups of pages set in Settings (kept on this PC): name and the heading words that start the group. @type {{name: string, words: string[]}[]} */
-let groupDefs = [];
 const fixOf = (/** @type {Doc} */ m) => settings.fixes[m.path] || {};
 /** A document's friendly name: your name for it, else the heading on its first page, else its file name. */
 const display = (/** @type {Doc} */ m) => fixOf(m).title || m.title || m.name.replace(/\.pdf$/i, '');
@@ -177,17 +170,6 @@ const granted = async (d, mode) => !!d && (await d.queryPermission({ mode })) ==
 function skLines(...classes) {
   return classes.map((c) => { const i = document.createElement('i'); i.className = `sk ${c}`.trim(); return i; });
 }
-/** Shows placeholder tiles in a statistics list. @param {string} id @param {number} n */
-function skeletonTiles(id, n) {
-  $(id).replaceChildren(...Array.from({ length: n }, () => {
-    const box = document.createElement('div'), dd = document.createElement('dd');
-    dd.append(...skLines('num'));
-    box.append(document.createElement('dt'), dd);
-    return box;
-  }));
-  $(id).setAttribute('aria-busy', 'true');
-}
-
 /**
  * Runs a change of screen inside a View Transition (a short cross-fade) where the browser has them and the person has not
  * asked for less motion; otherwise it runs right away. Resolves once the change has been made. @param {() => void} change
