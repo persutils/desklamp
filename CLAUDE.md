@@ -20,7 +20,7 @@ Offline document search that runs entirely in the browser (Edge), shipped as one
 
 ## Constraints
 
-- No network at runtime: the page CSP has `connect-src 'none'`. Never add fetches, CDNs, analytics or remote fonts.
+- No network at runtime: the page CSP has `connect-src 'self'` (Edge fetches the installed app's manifest icons under connect-src) and nothing else. Never add fetches, CDNs, analytics or remote fonts, and never add other origins to the CSP.
 - Dependencies: only pdf.js and MiniSearch at runtime, pinned to exact versions. Add a dependency only when the browser has no native way to do the job.
 - The same page must work in a plain Edge tab, as an installed app (GitHub Pages), and opened from `file://`. App-only features (file handlers, badge, shortcuts, persistent folder access, etc.) must be detected and degrade without breaking anything.
 - Single user. No shared or multi-user modes.
