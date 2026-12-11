@@ -157,7 +157,7 @@ Nothing is written into the document folders, and nothing is stored anywhere els
 
 ## Privacy and offline use
 
-- The page's content security policy blocks all network connections, so nothing can be sent anywhere.
+- The page's content security policy blocks connections to every other site, so nothing can be sent anywhere. The installed app may only reload its own files (such as its icons) from the address it was installed from.
 - No analytics, remote fonts or CDNs.
 - The support report contains counts and states only.
 - After the first visit the app works offline through the service worker.
