@@ -139,7 +139,7 @@ function subfolderTable(id, editable) {
   return details;
 }
 
-/** Shows what is waiting for a go-ahead: merging folders, or a large read. */
+/** Shows a large read that is waiting for a go-ahead. */
 function showPlan() {
   const box = $('sources-plan');
   if (!plan) { box.hidden = true; box.replaceChildren(); return; }
@@ -147,31 +147,20 @@ function showPlan() {
   const h = document.createElement('h3');
   h.id = 'plan-h';
   h.tabIndex = -1;
+  h.textContent = `Read ${p.count.toLocaleString()} documents?`;
   const list = document.createElement('ul');
   const item = (/** @type {string} */ t) => { const li = document.createElement('li'); li.textContent = t; list.append(li); };
+  item(`${fmtSize(p.bytes)} will be read. Nothing is read until you continue.`);
+  item('Online-only files are downloaded to this PC when they are read, which can take a while and use disk space.');
   const go = document.createElement('button');
   go.type = 'button';
   go.className = 'accent';
+  go.textContent = 'Read documents';
+  go.onclick = () => { const { ids, entries } = p; plan = null; approved.add(ids.join('\n')); showPlan(); endWait('plan'); sync(entries, ids); };
   const no = document.createElement('button');
   no.type = 'button';
-  if (p.kind === 'merge') {
-    h.textContent = `Adding "${p.h.name}" merges ${p.names.map((n) => `"${n}"`).join(', ')} into it`;
-    item(`${p.kept.toLocaleString()} documents already read are kept as they are, and are not read again.`);
-    item(p.count ? `${p.count.toLocaleString()} more documents will be read (${fmtSize(p.bytes)}).` : 'There is nothing more to read.');
-    if (p.count) item('Online-only files are downloaded to this PC when they are read.');
-    go.textContent = 'Merge and continue';
-    go.onclick = () => mergeFolders();
-    no.textContent = 'Cancel';
-    no.onclick = () => { plan = null; showPlan(); };
-  } else {
-    h.textContent = `Read ${p.count.toLocaleString()} documents?`;
-    item(`${fmtSize(p.bytes)} will be read. Nothing is read until you continue.`);
-    item('Online-only files are downloaded to this PC when they are read, which can take a while and use disk space.');
-    go.textContent = 'Read documents';
-    go.onclick = () => { const { ids, entries } = p; plan = null; approved.add(ids.join('\n')); showPlan(); endWait('plan'); sync(entries, ids); };
-    no.textContent = 'Not now';
-    no.onclick = () => { plan = null; endWait('plan'); showPlan(); };
-  }
+  no.textContent = 'Not now';
+  no.onclick = () => { plan = null; endWait('plan'); showPlan(); };
   const row = document.createElement('div');
   row.className = 'row';
   row.append(go, no);

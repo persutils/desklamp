@@ -35,13 +35,11 @@ Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part
 - A document opens in the browser's own PDF viewer at the right page.
 - A document's name, revision and type are worked out automatically from its text and file name, and can be corrected by hand (F2 on a selected result). Empty fields go back to automatic.
 
-### Sources, scope and groups
+### Sources and scope
 
-- A source is one folder of documents. Several sources can be added, merged into one, or removed. Removing a source only forgets it in DeskLamp, never deletes files.
+- A source is one folder of documents. Several sources can be added or removed. Adding a folder that holds sources already added makes them one source, keeping the documents already read; adding a folder inside a source reports that it is already included. Removing a source only forgets it in DeskLamp, never deletes files.
 - Subfolders can be left out of a source individually.
 - The scope button limits a search to everything, one source, or one folder.
-- Groups are named sets of pages, defined in Settings by the heading words that start each group. Filter by them with `group:`.
-- A part list view collects the part numbers on the pages of the current results.
 
 ### Start screen
 
@@ -53,12 +51,12 @@ Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part
 - The first read of a folder builds the index in the background. Later checks read only new or changed documents and drop deleted ones. Where the browser supports it, folders are watched and re-checked automatically a moment after files change.
 - Reindex re-reads new or changed files. Rebuild forgets everything first.
 - A first read of a very large folder waits for a go-ahead.
-- Settings shows what the last check found: files added, changed or removed, in plain words.
+- Settings shows how many files the last check found added, changed or removed.
 - Documents that could not be read are listed as problems.
 
 ### Index file
 
-- The index, your corrections to document details, and groups can be kept in one file of your choice (Settings, Index file, Save index as). Each change to the index saves the file again; while documents are being read, it is saved at most every 10 minutes.
+- The index and your corrections to document details can be kept in one file of your choice (Settings, Index file, Save index as). Each change to the index saves the file again; while documents are being read, it is saved at most every 10 minutes.
 - Another PC opens the same file (Open existing index on the welcome screen, or Open index file in Settings) and is ready to search in seconds, instead of reading every document. Choosing the documents folder afterwards reads only documents that differ from the file.
 - When DeskLamp starts or comes back into view, it loads the file if another PC saved it since. Before saving, a PC loads any newer copy first, so the newest save wins.
 - Stop using this file leaves the file as it is and keeps the index on this PC only.
@@ -88,8 +86,6 @@ Type words to search for them. Put words in quotes for an exact phrase. Field fi
 | `type:` | Document type, by code or name | `type:GD` |
 | `page:` | One page or a range | `page:10-20` |
 | `modified:` | Date as year, month or day; `>` and `<` for after or before | `modified:2026-03`, `modified:>2026` |
-| `group:` | Pages in a named group | `group:"Safety"` |
-| `has:part` | Pages that contain a part number | `has:part` |
 
 Filters can be used alone, with no search words, to list the matching documents or pages. Repeating a filter widens it (any of them); different filters combine (all of them).
 
@@ -108,13 +104,10 @@ Filters can be used alone, with no search words, to list the matching documents 
 
 ## Settings
 
-- **Library**: counts, the files found by the last check, and documents with problems.
+- **Library**: what the last check found, Reindex and Rebuild, and documents with problems.
 - **Sources**: the folders being searched, their subfolders, and what each needs on this PC.
 - **Index file**: the file the index is kept in, when it was last saved and by which PC, and buttons to open another file, save as a new one, or stop using it.
-- **Groups**: the page groups used by `group:`.
-- **Search health**: statistics about the index.
-- **This PC**: storage use and whether the browser keeps the index when disk space is low.
-- **Troubleshooting**: copy a support report (counts, states and timings only; no document text, file names or search words), reset everything.
+- **Troubleshooting**: the version, and a support report to copy (counts, states and timings only; no document text, file names or search words).
 
 ## How the parts connect
 
@@ -135,13 +128,13 @@ The app is plain JavaScript with no bundler. At build time the files are joined 
 | File | Role |
 | --- | --- |
 | `src/app/core.js` | Shared state, names, source paths, placeholders |
-| `src/app/folders.js` | Folder access and permission, watching for changes, change summaries |
+| `src/app/folders.js` | Folder access and permission, watching for changes, checking for new or changed files |
 | `src/app/reading.js` | Reads PDFs: titles, revisions, headings, page numbers, repeated headers and footers; saves the index |
 | `src/app/filters.js` | Field filters, chips and value suggestions |
 | `src/app/results.js` | Search, result list, sorting, editing a document's details, preview |
-| `src/app/recents.js` | Recent searches and documents, start screen, part list |
+| `src/app/recents.js` | Recent searches and documents, start screen |
 | `src/app/scope.js` | Search scope, preview page and match stepping, highlights |
-| `src/app/sources.js` | The sources list in Settings, merge and subfolder choices |
+| `src/app/sources.js` | The sources list in Settings, subfolder choices, and the go-ahead for a large first read |
 | `src/app/progress.js` | Waiting and progress bars, status line, support report |
 | `src/app/indexfile.js` | Saving the index to a chosen file and loading it, including newer copies saved by another PC |
 | `src/app/settings.js` | The Settings page and its shortcuts |
@@ -161,9 +154,9 @@ Everything is stored in this browser on this PC, and optionally also in an index
 
 - The search index and the extracted page text (browser database). The index is saved in a compact form that opens without being rebuilt, so a large index is ready to search almost at once; each word's entries are unpacked the first time a search uses it.
 - The remembered folder links, so folders do not need to be picked again where the browser allows it.
-- Settings such as groups, sort order, recent searches and recently opened documents.
+- Settings such as sort order, recent searches and recently opened documents.
 
-Nothing is written into the document folders. The only file DeskLamp writes is the index file, and only once you choose one. It holds the index, page text, document details, corrections, groups and open counts in one compressed file; folder links stay on each PC. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically. An index saved by an older release in the previous format is converted on first start, without reading the documents again.
+Nothing is written into the document folders. The only file DeskLamp writes is the index file, and only once you choose one. It holds the index, page text, document details, corrections and open counts in one compressed file; folder links stay on each PC. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically.
 
 ## Privacy and offline use
 
@@ -176,7 +169,7 @@ Nothing is written into the document folders. The only file DeskLamp writes is t
 
 DeskLamp is hosted on GitHub Pages and can be used in a plain Edge tab or installed as an Edge app (the install option in the address bar or the browser menu). Installing adds a window of its own, a taskbar shortcut with "New search", an "Open with DeskLamp" entry for PDF files, and longer-lived folder access.
 
-Updates arrive by themselves: the service worker checks the server on every visit, so a new version shows the next time the app opens or reloads. Version and date are shown in Settings. After an update that changes what is indexed, the first open rebuilds the index.
+Updates arrive by themselves: the service worker checks the server on every visit, so a new version shows the next time the app opens or reloads. Version and date are shown in Settings, under Troubleshooting. After an update that changes what is indexed, the first open rebuilds the index.
 
 The page also works opened directly from a file. A built `DeskLamp.html` is produced by every build.
 

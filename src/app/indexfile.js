@@ -42,8 +42,6 @@ async function pullIndex(always = false) {
   setupStatus('');
   trail('index file loaded');
   settings = got.settings;
-  groupDefs = got.groups;
-  flagged.clear();
   documents.clear();
   byId.clear();
   nextId = 1;

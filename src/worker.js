@@ -148,63 +148,6 @@ function discard(m) {
   }
 }
 
-/**
- * Builds the per-source indexes from the stored page text, for a saved index from before there was one per source.
- * With one source its old index is simply reused (see init); this is for several.
- * @param {any[]} docs
- */
-async function rebuildFromText(docs) {
-  indexes = new Map();
-  for (const document of docs) {
-    const t = await texts(Array.from({ length: document.pages }, (_, i) => document.id * PAGE_ID + i + 1));
-    indexOf(srcOf(document.path)).addAll(entries(document, [...t.values()]));
-    docCache.clear();
-  }
-  for (const id of indexes.keys()) dirty.add(id);
-}
-
-/**
- * Takes a single index that covered every source (formats 7 and older): with one source it is that source's index,
- * with several the indexes are rebuilt from the stored text, so no document has to be read again.
- * @param {string} json the old index @param {any[]} docs @returns {Promise<boolean>}
- */
-async function adopt(json, docs) {
-  const ids = new Set(docs.map((d) => srcOf(d.path)));
-  if (!ids.size) return false;
-  if (ids.size === 1) indexes = new Map([[[...ids][0], Index.loadJSON(json, OPTIONS)]]);
-  else await rebuildFromText(docs);
-  for (const id of indexes.keys()) dirty.add(id);
-  await handlers.save();
-  return true;
-}
-
-/** Moves a saved index from format 7 to one per source. @returns {Promise<boolean>} false if there is nothing to move */
-async function migrateSingle() {
-  const packed = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('index'));
-  if (!packed) return false;
-  const docs = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').getAll());
-  if (!(await adopt(await gunzip(packed), docs))) return false;
-  await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('index'));
-  return true;
-}
-
-/** Moves the saved indexes from gzip JSON (format 8) to typed arrays. @returns {Promise<boolean>} false if there is nothing to move */
-async function migrateJson() {
-  /** @type {[string, ArrayBuffer][]} */
-  const saved = [];
-  await tx(db, 'kv', 'readonly', (t) => {
-    const s = t.objectStore('kv');
-    s.getAllKeys(INDEX_KEYS).onsuccess = (e) => {
-      for (const k of /** @type {string[]} */ (/** @type {IDBRequest} */ (e.target).result)) s.get(k).onsuccess = (g) => saved.push([k.slice(6), /** @type {IDBRequest} */ (g.target).result]);
-    };
-  });
-  if (!saved.length) return false;
-  indexes = new Map();
-  for (const [id, packed] of saved) { indexes.set(id, Index.loadJSON(await gunzip(packed), OPTIONS)); dirty.add(id); }
-  await handlers.save();
-  return true;
-}
-
 /** Number of pages searchable now. */
 const pageCount = () => [...indexes.values()].reduce((n, i) => n + i.documentCount, 0);
 
@@ -242,36 +185,6 @@ async function texts(ids) {
   while (docCache.size > 150) docCache.delete(/** @type {number} */ (docCache.keys().next().value));
   return out;
 }
-/** Groups of pages by heading, set in Settings. Kept on this PC only. @type {{name: string, words: string[]}[]} */
-let groups = [];
-/** Per document, the group flags of its pages (see pageFlags). Rebuilt from the stored text when missing. @type {Map<number, Uint8Array>} */
-const flagCache = new Map();
-/** Makes sure the flags of these documents are worked out. @param {number[]} ids */
-async function ensureFlags(ids) {
-  for (const d of ids) {
-    if (flagCache.has(d)) continue;
-    await texts([d * PAGE_ID + 1]);
-    flagCache.set(d, pageFlags(docCache.get(d) || [], groups));
-  }
-}
-/**
- * Whether a page passes the group filters: any of the named groups, and a part number if asked.
- * @param {number} id @param {{groups: string[], part: boolean}} pf
- */
-function pagePasses(id, pf) {
-  const m = Math.floor(id / PAGE_ID);
-  const f = flagCache.get(m)?.[id - m * PAGE_ID - 1] ?? 0;
-  const mask = pf.groups.reduce((a, n) => a | (1 << groups.findIndex((g) => g.name.toLowerCase().startsWith(n.toLowerCase()))), 0);
-  return (!pf.groups.length || (f & mask & 127) !== 0) && (!pf.part || (f & PART_BIT) !== 0);
-}
-/** The part numbers with names on the first pages of the hits. @param {number[]} ids @returns {Promise<{name: string, number: string, id: number}[]>} */
-async function partsOn(ids) {
-  const t = await texts(ids.slice(0, 40));
-  /** @type {Map<string, {name: string, number: string, id: number}>} */
-  const out = new Map();
-  for (const id of ids.slice(0, 40)) for (const r of partRows(t.get(id) ?? '')) if (out.size < 100 && !out.has(`${r.number}|${r.name}`)) out.set(`${r.number}|${r.name}`, { ...r, id });
-  return [...out.values()];
-}
 /** Recently read documents (their page text), so typing another letter does not read them again. @type {Map<number, string[]>} */
 const docCache = new Map();
 
@@ -279,9 +192,8 @@ const handlers = {
   async init() {
     opens = new Map((await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('opens'))) || []);
     settings = { fixes: {}, typeNames: {}, ...(await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('settings'))) };
-    groups = (await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('groups'))) || [];
     const format = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('format'));
-    await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('changelog')); // left by older versions
+    await tx(db, 'kv', 'readwrite', (t) => { for (const k of ['changelog', 'lastChanges', 'groups']) t.objectStore('kv').delete(k); }); // left by older versions
     try {
       if (format === FORMAT) {
         /** @type {[string, PackedIndex][]} */
@@ -294,35 +206,18 @@ const handlers = {
         });
         indexes = new Map();
         for (const [id, packed] of saved) indexes.set(id, unpackIndex(packed));
-        return { pages: pageCount(), settings, groups, format: FORMAT };
+        return { pages: pageCount(), settings, format: FORMAT };
       }
-      if (format === 8 && (await migrateJson())) return { pages: pageCount(), settings, groups, format: FORMAT };
-      if (format === 7 && (await migrateSingle())) return { pages: pageCount(), settings, groups, format: FORMAT };
     } catch { /* rebuild below */ }
     await handlers.reset();
-    return { pages: 0, settings, groups, format: FORMAT };
+    return { pages: 0, settings, format: FORMAT };
   },
 
-  /**
-   * Adds or replaces a document. For a replaced one, returns a rough count of pages whose text differs (pages are
-   * matched by their text, so an inserted page does not mark every later page as changed).
-   * @param {{document: any, pages: string[]}} a @returns {Promise<{changedPages: number}|null>}
-   */
+  /** Adds or replaces a document. @param {{document: any, pages: string[]}} a */
   async add({ document, pages }) {
     const old = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').get(document.path));
-    /** @type {{changedPages: number}|null} */
-    let diff = null;
-    if (old) {
-      if (old.pages && old.id === document.id) {
-        const before = new Set((await texts(Array.from({ length: old.pages }, (_, i) => old.id * PAGE_ID + i + 1))).values());
-        const now = new Set(pages);
-        diff = { changedPages: Math.max(pages.filter((t) => !before.has(t)).length, [...before].filter((t) => !now.has(t)).length) };
-      }
-      discard(old);
-    }
+    if (old) discard(old);
     docCache.clear();
-    flagCache.delete(document.id);
-    if (old) flagCache.delete(old.id);
     const packed = await gzip(JSON.stringify(pages));
     await tx(db, ['pages', 'documents'], 'readwrite', (t) => {
       const s = t.objectStore('pages');
@@ -332,14 +227,12 @@ const handlers = {
     });
     indexOf(srcOf(document.path)).addAll(entries(document, pages));
     dirty.add(srcOf(document.path));
-    return diff;
   },
 
   /** @param {{document: any}} a */
   async remove({ document }) {
     discard(document);
     docCache.clear();
-    flagCache.delete(document.id);
     await tx(db, ['pages', 'documents'], 'readwrite', (t) => {
       t.objectStore('pages').delete(document.id);
       t.objectStore('documents').delete(document.path);
@@ -350,7 +243,6 @@ const handlers = {
   async reset() {
     indexes = new Map();
     docCache.clear();
-    flagCache.clear();
     await tx(db, ['pages', 'documents', 'kv'], 'readwrite', (t) => {
       t.objectStore('pages').clear();
       t.objectStore('documents').clear();
@@ -377,7 +269,7 @@ const handlers = {
   },
 
   /**
-   * Everything another PC needs, as one gzip file: a length-prefixed JSON header (settings, groups, documents, and each
+   * Everything another PC needs, as one gzip file: a length-prefixed JSON header (settings, documents, and each
    * index without its typed arrays), then the typed arrays of each index, then each document's stored page text.
    */
   async exportBlob() {
@@ -396,7 +288,7 @@ const handlers = {
       t.objectStore('kv').getAll(INDEX_KEYS).onsuccess = (e) => { packed = res(e); };
     });
     const header = new TextEncoder().encode(JSON.stringify({
-      kind: 'desklamp-index', format: FORMAT, settings, groups, opens: [...opens], documents,
+      kind: 'desklamp-index', format: FORMAT, settings, opens: [...opens], documents,
       indexes: indexKeys.map((k, i) => ({ id: k.slice(6), meta: packed[i].meta, terms: packed[i].terms, sizes: ARRAYS.map((a) => packed[i][a].length) })),
       pages: keys, pageBytes: blocks.map((b) => b.byteLength),
     }));
@@ -430,19 +322,17 @@ const handlers = {
       await tx(db, 'pages', 'readwrite', (t) => { for (const [id, b] of batch) t.objectStore('pages').put(b, id); });
     }
     settings = { fixes: {}, typeNames: {}, ...meta.settings };
-    groups = meta.groups || [];
     opens = new Map(meta.opens || []);
     await tx(db, ['documents', 'kv'], 'readwrite', (t) => {
       for (const m of meta.documents) t.objectStore('documents').put(m, m.path);
       const kv = t.objectStore('kv');
       for (const [id, p] of saved) kv.put(p, `index:${id}`);
       kv.put(settings, 'settings');
-      kv.put(groups, 'groups');
       kv.put([...opens], 'opens');
       kv.put(FORMAT, 'format');
     });
     indexes = new Map(saved.map(([id, p]) => [id, unpackIndex(p)]));
-    return { documents: meta.documents, settings, groups };
+    return { documents: meta.documents, settings };
   },
 
   /**
@@ -503,31 +393,6 @@ const handlers = {
   },
 
 
-  /** Saves the groups (see parseGroups). @param {{groups: {name: string, words: string[]}[]}} a */
-  async setGroups({ groups: g }) {
-    groups = g;
-    flagCache.clear();
-    await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').put(g, 'groups'));
-    return groups;
-  },
-
-  /** Works out the group flags of some documents ahead of a search, so the page can show progress. @param {{ids: number[]}} a */
-  async prepare({ ids }) { await ensureFlags(ids); },
-
-  /**
-   * Pages in the given documents that pass the group filters, for a search with no words.
-   * @param {{pf: {groups: string[], part: boolean}, docs: number[], limit?: number}} a
-   */
-  async groupPages({ pf, docs, limit = 300 }) {
-    await ensureFlags(docs);
-    const hits = [];
-    for (const d of docs) {
-      const n = flagCache.get(d)?.length ?? 0;
-      for (let p = 1; p <= n && hits.length < limit; p++) if (pagePasses(d * PAGE_ID + p, pf)) hits.push({ id: d * PAGE_ID + p, tier: 3, terms: /** @type {string[]} */ ([]) });
-    }
-    return { hits, snippets: {}, pq: { slots: [], words: [], phrase: '' }, total: hits.length, parts: await partsOn(hits.map((h) => h.id)) };
-  },
-
   /** @param {{documentId: number}} a */
   async opened({ documentId }) {
     opens.set(documentId, (opens.get(documentId) || 0) + 1);
@@ -538,9 +403,9 @@ const handlers = {
    * Ranks pages: exact phrase first, then pages with every word, then any word.
    * Within a tier: MiniSearch's score (rare words and title matches count more),
    * nudged up for documents opened often.
-   * @param {{q: string, limit?: number, docs?: number[], scoped?: number[], pf?: {groups: string[], part: boolean}}} a
+   * @param {{q: string, limit?: number, docs?: number[], scoped?: number[]}} a
    */
-  async search({ q, limit = 300, docs, scoped, pf }) {
+  async search({ q, limit = 300, docs, scoped }) {
     const allowed = docs && new Set(docs);
     const pq = parseQuery(q);
     if (!pq.slots.length) return { hits: [], pq };
@@ -572,11 +437,7 @@ const handlers = {
       const inFolder = new Set(scoped);
       for (const id of [...acc.keys()]) if (!inFolder.has(Math.floor(id / PAGE_ID))) acc.delete(id);
     }
-    let list = [...acc.values()].sort((a, b) => b.slots - a.slots || b.score - a.score);
-    if (pf) {
-      await ensureFlags([...new Set(list.map((h) => Math.floor(h.id / PAGE_ID)))]);
-      list = list.filter((h) => pagePasses(h.id, pf));
-    }
+    const list = [...acc.values()].sort((a, b) => b.slots - a.slots || b.score - a.score);
     const top = list.slice(0, 200);
     const tx1 = await texts(top.map((h) => h.id));
     const literal = n > 1 || pq.phrase !== pq.words[0];
@@ -620,7 +481,7 @@ const handlers = {
     /** @type {Record<number, {h: string, hm: number[][], t: string, m: number[][]}>} */
     const snippets = {};
     for (const h of want) snippets[h.id] = snippet(tx1.get(h.id) ?? tx2.get(h.id) ?? '', { ...pq, terms: h.terms });
-    return { hits, snippets, pq, total: list.length, matched, ...(pf && { parts: await partsOn(hits.map((h) => h.id)) }) };
+    return { hits, snippets, pq, total: list.length, matched };
   },
 
   /** @param {{q: string, hits: {id: number, terms: string[]}[]}} a */
