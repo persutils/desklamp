@@ -76,8 +76,7 @@ export {}; // the only part that waits at the top level, so the only part that i
 setWait('load', 'Loading the index…', undefined, { settingsOnly: true });
 const initStart = performance.now();
 const init = await call('init');
-loadMs = performance.now() - initStart;
-timed('index load from this PC', loadMs);
+timed('index load from this PC', performance.now() - initStart);
 
 indexFormat = init.format;
 settings = init.settings; // init clears saved data first if an older, incompatible version made it

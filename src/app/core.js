@@ -170,17 +170,6 @@ const granted = async (d, mode) => !!d && (await d.queryPermission({ mode })) ==
 function skLines(...classes) {
   return classes.map((c) => { const i = document.createElement('i'); i.className = `sk ${c}`.trim(); return i; });
 }
-/** Shows placeholder tiles in a statistics list. @param {string} id @param {number} n */
-function skeletonTiles(id, n) {
-  $(id).replaceChildren(...Array.from({ length: n }, () => {
-    const box = document.createElement('div'), dd = document.createElement('dd');
-    dd.append(...skLines('num'));
-    box.append(document.createElement('dt'), dd);
-    return box;
-  }));
-  $(id).setAttribute('aria-busy', 'true');
-}
-
 /**
  * Runs a change of screen inside a View Transition (a short cross-fade) where the browser has them and the person has not
  * asked for less motion; otherwise it runs right away. Resolves once the change has been made. @param {() => void} change

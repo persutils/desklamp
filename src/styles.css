@@ -170,19 +170,11 @@ body[data-view="settings"] > header, body[data-view="settings"] > main, body[dat
 .settings-body li { overflow-wrap: anywhere; padding: 2px 0; }
 .settings-body .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 24px; }
 .settings-body summary { cursor: pointer; font-weight: 600; min-height: 24px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin: 8px 0; }
-.tiles > div { background: var(--bg3); border: 1px solid var(--stroke2); border-radius: var(--r-md); padding: 8px 12px; }
-.tiles dt { color: var(--fg3); font-size: 12px; line-height: 16px; }
-.tiles dd { margin: 0; font: 600 20px/28px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; overflow-wrap: anywhere; }
-.tiles dd small { display: block; font: 400 12px/16px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg3); }
 #problems { margin: 12px 0 0; }
 #problems-list { max-height: 320px; overflow-y: auto; }
 #problems-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid var(--stroke2); padding: 6px 0; }
 #problems-list li > span { min-width: 0; }
-.bars { display: flex; align-items: flex-end; gap: 3px; height: 72px; margin: 8px 0 0; border-bottom: 1px solid var(--stroke1); }
-.bars span { flex: 1; min-height: 2px; background: var(--brand-fg); border-radius: var(--r-sm) var(--r-sm) 0 0; }
-.bar-axis { display: flex; justify-content: space-between; color: var(--fg3); font-size: 12px; line-height: 16px; }
-@media (forced-colors: active) { .bars span { background: Highlight; } .tiles > div, .settings-body > section { border: 1px solid CanvasText; } }
+@media (forced-colors: active) { .settings-body > section { border: 1px solid CanvasText; } }
 
 #folders-list li { flex-wrap: wrap; }
 #folders-list li > .subs { flex: 1 0 100%; }
@@ -283,7 +275,6 @@ header { position: relative; }
   background-image: linear-gradient(90deg, transparent 0, var(--sk-wave) 50%, transparent 100%); background-size: 200% 100%; background-repeat: no-repeat;
   animation: sk-wave 1.6s linear infinite; }
 .sk.lg { height: 20px; }
-.sk.num { height: 28px; width: 60%; }
 .sk.w30 { width: 30%; } .sk.w50 { width: 50%; } .sk.w60 { width: 60%; } .sk.w80 { width: 80%; }
 @keyframes sk-wave { from { background-position: 200% 0; } to { background-position: -100% 0; } }
 #results-sk .group, .boot-sk .group { display: grid; gap: 8px; padding: 14px 16px; }

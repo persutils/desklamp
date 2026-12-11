@@ -485,7 +485,7 @@ test('preview draws the page and highlights the words', async ({ page }) => {
   })).toBeGreaterThan(50);
 });
 
-test('the main window is only search and one Settings button; Settings holds the statistics and controls', async ({ page }) => {
+test('the main window is only search and one Settings button; Settings holds the controls', async ({ page }) => {
   await ready(page);
   await expect(page.locator('#settings')).toBeHidden();
   for (const id of ['#reindex', '#add-folder', '#copy-details']) await expect(page.locator(id)).toBeHidden();
@@ -493,9 +493,7 @@ test('the main window is only search and one Settings button; Settings holds the
   await openSettings(page);
   await expect(page.locator('#q')).toBeHidden();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
-  await expect(page.locator('#tiles-lib')).toContainText(`Documents${READABLE}`);
-  await expect(page.locator('#tiles-lib')).toContainText('With problems3');
-  await expect(page.locator('#tiles-pc')).toContainText('Storage used');
+  await expect(page.locator('#problems-count')).toHaveText('3');
   await expect(page.locator('#reindex')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#settings')).toBeHidden();
@@ -1204,9 +1202,8 @@ test('placeholder shapes clear once content is shown and stop animating with red
   await expect(page.locator('#results-sk')).toBeHidden();
   await expect(page.locator('#list')).not.toHaveAttribute('aria-busy', 'true');
   await page.locator('#settings-open').click();
-  await expect(page.locator('#tiles-pc dd').first()).not.toHaveText('');
+  await expect(page.locator('#problems-count')).toHaveText('3');
   await expect(page.locator('#settings .sk')).toHaveCount(0);
-  await expect(page.locator('#tiles-pc')).not.toHaveAttribute('aria-busy', 'true');
   const anim = await page.evaluate(() => {
     const i = document.createElement('i');
     i.className = 'sk';

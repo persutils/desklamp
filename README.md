@@ -103,12 +103,10 @@ Filters can be used alone, with no search words, to list the matching documents 
 
 ## Settings
 
-- **Library**: counts, the files found by the last check, and documents with problems.
+- **Library**: what the last check found, Reindex and Rebuild, and documents with problems.
 - **Sources**: the folders being searched, their subfolders, and what each needs on this PC.
 - **Index file**: the file the index is kept in, when it was last saved and by which PC, and buttons to open another file, save as a new one, or stop using it.
-- **Search health**: statistics about the index.
-- **This PC**: storage use and whether the browser keeps the index when disk space is low.
-- **Troubleshooting**: copy a support report (counts, states and timings only; no document text, file names or search words), reset everything.
+- **Troubleshooting**: the version, and a support report to copy (counts, states and timings only; no document text, file names or search words).
 
 ## How the parts connect
 
@@ -170,7 +168,7 @@ Nothing is written into the document folders. The only file DeskLamp writes is t
 
 DeskLamp is hosted on GitHub Pages and can be used in a plain Edge tab or installed as an Edge app (the install option in the address bar or the browser menu). Installing adds a window of its own, a taskbar shortcut with "New search", an "Open with DeskLamp" entry for PDF files, and longer-lived folder access.
 
-Updates arrive by themselves: the service worker checks the server on every visit, so a new version shows the next time the app opens or reloads. Version and date are shown in Settings. After an update that changes what is indexed, the first open rebuilds the index.
+Updates arrive by themselves: the service worker checks the server on every visit, so a new version shows the next time the app opens or reloads. Version and date are shown in Settings, under Troubleshooting. After an update that changes what is indexed, the first open rebuilds the index.
 
 The page also works opened directly from a file. A built `DeskLamp.html` is produced by every build.
 
