@@ -53,7 +53,7 @@ Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part
 - The first read of a folder builds the index in the background. Later checks read only new or changed documents and drop deleted ones. Where the browser supports it, folders are watched and re-checked automatically a moment after files change.
 - Reindex re-reads new or changed files. Rebuild forgets everything first.
 - A first read of a very large folder waits for a go-ahead.
-- Settings shows what the last check found: files added, changed or removed, in plain words.
+- Settings shows how many files the last check found added, changed or removed.
 - Documents that could not be read are listed as problems.
 
 ### Index file
@@ -134,7 +134,7 @@ The app is plain JavaScript with no bundler. At build time the files are joined 
 | File | Role |
 | --- | --- |
 | `src/app/core.js` | Shared state, names, source paths, placeholders |
-| `src/app/folders.js` | Folder access and permission, watching for changes, change summaries |
+| `src/app/folders.js` | Folder access and permission, watching for changes, checking for new or changed files |
 | `src/app/reading.js` | Reads PDFs: titles, revisions, headings, page numbers, repeated headers and footers; saves the index |
 | `src/app/filters.js` | Field filters, chips and value suggestions |
 | `src/app/results.js` | Search, result list, sorting, editing a document's details, preview |

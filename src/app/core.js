@@ -6,12 +6,7 @@
  * @typedef {{id: number, path: string, name: string, title: string, size: number, modified: number, pages: number, empty: number,
  *   error?: string, rev?: string, sections?: any[][], detected?: boolean, printed?: string[]}} Doc
  */
-/**
- * One file found by a check. A changed file keeps what it looked like before and after; changedPages is a rough count.
- * @typedef {{path: string, status: 'new'|'changed'|'removed', pages: number, before?: Version, after?: Version, changedPages?: number}} Change
- * @typedef {{size: number, modified: number, pages: number, title: string, rev: string}} Version
- * @typedef {{at: number, added: number, changed: number, removed: number, items: Change[]}} Check
- */
+/** What a check found. @typedef {{at: number, added: number, changed: number, removed: number}} Check */
 /** @typedef {{id: number, tier: number, terms: string[]}} Hit */
 /** @typedef {FileSystemDirectoryHandle & {queryPermission(o: object): Promise<string>, requestPermission(o: object): Promise<string>}} Folder */
 /** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, matched?: number[], parts?: {name: string, number: string, id: number}[]}} Results */

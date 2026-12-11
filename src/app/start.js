@@ -74,7 +74,6 @@ addEventListener('resize', schedulePreview);
 // ---- Start ----
 export {}; // the only part that waits at the top level, so the only part that is a module for the type check
 setWait('load', 'Loading the index…', undefined, { settingsOnly: true });
-lastChanges = (await kvGet('lastChanges')) || null;
 const initStart = performance.now();
 const init = await call('init');
 loadMs = performance.now() - initStart;

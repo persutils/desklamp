@@ -281,7 +281,7 @@ const handlers = {
     settings = { fixes: {}, typeNames: {}, ...(await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('settings'))) };
     groups = (await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('groups'))) || [];
     const format = await tx(db, 'kv', 'readonly', (t) => t.objectStore('kv').get('format'));
-    await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('changelog')); // left by older versions
+    await tx(db, 'kv', 'readwrite', (t) => { for (const k of ['changelog', 'lastChanges']) t.objectStore('kv').delete(k); }); // left by older versions
     try {
       if (format === FORMAT) {
         /** @type {[string, PackedIndex][]} */
@@ -303,23 +303,10 @@ const handlers = {
     return { pages: 0, settings, groups, format: FORMAT };
   },
 
-  /**
-   * Adds or replaces a document. For a replaced one, returns a rough count of pages whose text differs (pages are
-   * matched by their text, so an inserted page does not mark every later page as changed).
-   * @param {{document: any, pages: string[]}} a @returns {Promise<{changedPages: number}|null>}
-   */
+  /** Adds or replaces a document. @param {{document: any, pages: string[]}} a */
   async add({ document, pages }) {
     const old = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').get(document.path));
-    /** @type {{changedPages: number}|null} */
-    let diff = null;
-    if (old) {
-      if (old.pages && old.id === document.id) {
-        const before = new Set((await texts(Array.from({ length: old.pages }, (_, i) => old.id * PAGE_ID + i + 1))).values());
-        const now = new Set(pages);
-        diff = { changedPages: Math.max(pages.filter((t) => !before.has(t)).length, [...before].filter((t) => !now.has(t)).length) };
-      }
-      discard(old);
-    }
+    if (old) discard(old);
     docCache.clear();
     flagCache.delete(document.id);
     if (old) flagCache.delete(old.id);
@@ -332,7 +319,6 @@ const handlers = {
     });
     indexOf(srcOf(document.path)).addAll(entries(document, pages));
     dirty.add(srcOf(document.path));
-    return diff;
   },
 
   /** @param {{document: any}} a */

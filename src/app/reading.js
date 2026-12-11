@@ -103,8 +103,7 @@ async function readOne(e, w, g) {
     } else delete m.printed;
   }
   const kept = stripRepeats(pages);
-  const diff = await call('add', { document: m, pages: kept });
-  if (!m.error) batch.push({ path: m.path, status: old ? 'changed' : 'new', pages: m.pages, ...(old && { before: { size: old.size, modified: old.modified, pages: old.pages, title: old.title, rev: old.rev || '' }, after: { size: m.size, modified: m.modified, pages: m.pages, title: m.title, rev: m.rev || '' }, changedPages: diff?.changedPages ?? 0 }) });
+  await call('add', { document: m, pages: kept });
   remember(m);
 }
 

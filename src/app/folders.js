@@ -44,7 +44,7 @@ async function showAccess() {
 async function connect(only) {
   await showAccess();
   let any = false;
-  const total = { at: Date.now(), added: 0, changed: 0, removed: 0, items: /** @type {Change[]} */ ([]) };
+  const total = { at: Date.now(), added: 0, changed: 0, removed: 0 };
   for (const id of only === undefined ? sourceIds() : [only]) {
     const d = folders.get(id);
     if (!d || !(await granted(d, 'read'))) continue;
@@ -55,12 +55,10 @@ async function connect(only) {
     listings.set(id, subfolderCounts(all));
     const f = await sync(all.filter((e) => !isLeftOut(id, e.path)).map((e) => ({ ...e, path: inSource(id, e.path) })), [id]);
     total.added += f.added; total.changed += f.changed; total.removed += f.removed;
-    total.items.push(...f.items);
   }
   if (any) {
     watchSources();
     lastCheck = total;
-    if (total.items.length) { lastChanges = total; kvPut('lastChanges', total); }
     scheduleSettings();
   }
   return any;
@@ -286,11 +284,10 @@ async function removeSource(id) {
  * Brings the index up to date with the given folders: read only new or changed documents (by size and
  * modified time), drop deleted ones. Documents from other folders are left alone.
  * @param {Entry[]} entries @param {string[]} [ids] the sources these files come from
- * @returns {Promise<{added: number, changed: number, removed: number, items: Change[]}>}
+ * @returns {Promise<{added: number, changed: number, removed: number}>}
  */
 async function sync(entries, ids = sourceIds()) {
-  const found = { added: 0, changed: 0, removed: 0, items: /** @type {Change[]} */ ([]) };
-  batch = found.items;
+  const found = { added: 0, changed: 0, removed: 0 };
   if (plan?.kind === 'read') plan = null;
   const g = gen;
   for (const path of files.keys()) if (ids.includes(sourceOf(path))) files.delete(path);
@@ -302,7 +299,6 @@ async function sync(entries, ids = sourceIds()) {
   for (const [i, m] of gone.entries()) {
     setWait('update', `Removing deleted documents from the index: ${i + 1} of ${gone.length}`, i / gone.length, { quick: true });
     await call('remove', { document: m });
-    batch.push({ path: m.path, status: 'removed', pages: m.pages });
     documents.delete(m.path);
     byId.delete(m.id);
     changed = true;
@@ -331,8 +327,6 @@ async function sync(entries, ids = sourceIds()) {
   return found;
 }
 
-/** Files found new, changed or removed by the check in progress. @type {Change[]} */
-let batch = [];
 // A first read of more than this waits for a go-ahead, since online-only files are downloaded when read.
 const BIG_COUNT = 2000, BIG_BYTES = 4 * 1073741824;
 /** @type {Set<string>} sources whose next large read is already approved */ const approved = new Set();
@@ -361,53 +355,7 @@ const sourcesNote = (text) => { $('sources-note').textContent = text; };
 
 /** What the last check found, shown in Settings. @type {Check|null} */
 let lastCheck = null;
-/** The latest check that found anything, kept between visits (only this one, no history). @type {Check|null} */
-let lastChanges = null; // restored at the start of the page (start.js)
-const fmtBytes = (/** @type {number} */ n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString()} KB`);
 const fmtWhen = (/** @type {number} */ t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-/** What differs between two versions of a file, in plain words. @param {Change} c @returns {string[]} */
-function changeNotes(c) {
-  const { before: b, after: a } = c;
-  if (!b || !a) return [];
-  const notes = [];
-  if (c.changedPages === 0 && b.pages === a.pages) notes.push('Text unchanged (file saved again)');
-  if (c.changedPages) notes.push(`About ${c.changedPages.toLocaleString()} ${c.changedPages === 1 ? 'page differs' : 'pages differ'}`);
-  if (b.pages !== a.pages) notes.push(`Pages ${b.pages.toLocaleString()} → ${a.pages.toLocaleString()}`);
-  if (b.rev !== a.rev) notes.push(`Revision ${b.rev || 'none'} → ${a.rev || 'none'}`);
-  if (b.title !== a.title) notes.push('Title changed');
-  if (b.size !== a.size) notes.push(`Size ${fmtBytes(b.size)} → ${fmtBytes(a.size)}`);
-  notes.push(`Modified ${fmtWhen(b.modified)} → ${fmtWhen(a.modified)}`);
-  return notes;
-}
-const MAX_LISTED = 100;
-/** Fills the list of files found by the latest check that found any. */
-function showChanges() {
-  const shown = lastCheck?.items.length ? lastCheck : lastChanges;
-  $('changes').hidden = !shown;
-  if (!shown) return;
-  $('changes-count').textContent = shown.items.length.toLocaleString();
-  $('changes-when').textContent = shown === lastCheck ? '' : `From the last check that found changes, ${fmtWhen(shown.at)}.`;
-  $('changes-when').hidden = shown === lastCheck;
-  /** @type {Node[]} */ const out = [];
-  for (const [status, label] of /** @type {const} */ ([['changed', 'Changed'], ['new', 'New'], ['removed', 'Removed']])) {
-    const items = shown.items.filter((c) => c.status === status);
-    if (!items.length) continue;
-    const h = document.createElement('h3');
-    h.textContent = `${label} (${items.length.toLocaleString()})`;
-    const ul = document.createElement('ul');
-    for (const c of items.slice(0, MAX_LISTED)) {
-      const li = document.createElement('li');
-      li.append(shownPath(c.path));
-      const notes = changeNotes(c);
-      if (status === 'new') notes.push(`${c.pages.toLocaleString()} ${c.pages === 1 ? "page" : "pages"}`);
-      for (const n of notes) { const sm = document.createElement('small'); sm.textContent = n; li.append(sm); }
-      ul.append(li);
-    }
-    if (items.length > MAX_LISTED) { const li = document.createElement('li'); li.textContent = `and ${(items.length - MAX_LISTED).toLocaleString()} more`; ul.append(li); }
-    out.push(h, ul);
-  }
-  $('changes-list').replaceChildren(...out);
-}
 /** Plain-language summary of the last check. */
 function checkNote() {
   if (!lastCheck) return '';

@@ -1010,15 +1010,6 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   }, [label]);
   await page.locator('#folders-list li').getByRole('button', { name: /^Check for changes/ }).click();
   await expect(page.locator('#reading-note')).toContainText('1 new, 1 changed, 1 removed');
-  await page.locator('#changes summary').click();
-  const list = page.locator('#changes-list');
-  await expect(list).toContainText('Changed (1)');
-  await expect(list).toContainText('Lamp Guide.pdf');
-  await expect(list).toContainText('Text unchanged');
-  await expect(list).toContainText('New (1)');
-  await expect(list).toContainText('Label Guide.pdf');
-  await expect(list).toContainText('Removed (1)');
-  await expect(list).toContainText('Shelf Bracket.pdf');
   expect(await page.evaluate(() => window.progress.some((t) => t?.startsWith('Reading documents: 2 of 2 (')))).toBe(true);
   await page.keyboard.press('Escape');
   await search(page, 'orange marker');

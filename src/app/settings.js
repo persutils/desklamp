@@ -41,7 +41,6 @@ async function renderSettings() {
   const r = reading;
   renderWaits();
   $('reading-note').textContent = r ? 'You can keep searching while documents are read.' : `The index is up to date with the folders that are allowed on this PC. ${checkNote()}`.trim();
-  showChanges();
   $('problems-count').textContent = probs.length.toLocaleString();
   $('problems-none').hidden = probs.length > 0;
   $('problems-list').replaceChildren(...probs.map((m) => {
