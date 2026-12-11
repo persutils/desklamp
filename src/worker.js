@@ -14,8 +14,9 @@ const OPTIONS = {
   searchOptions: { tokenize: (/** @type {string} */ s) => [s], processTerm: (/** @type {string} */ t) => t },
 };
 // Bump when an update changes how text is indexed; older saved indexes are then rebuilt.
+// 9: the index is saved as typed arrays (see packIndex), which open without parsing; 8 saved it as gzip JSON.
 // 8: one index per source folder (kv key "index:<source>"); 7 and older kept a single index for all of them.
-const FORMAT = 8;
+const FORMAT = 9;
 /** Source name of a document path: "name:folder/file.pdf", or '' for the first source ("folder/file.pdf"). @param {string} path */
 const srcOf = (path) => { const i = path.indexOf(':'); return i < 0 ? '' : path.slice(0, i); };
 const INDEX_KEYS = IDBKeyRange.bound('index:', 'index:\uffff');
@@ -24,6 +25,97 @@ const INDEX_KEYS = IDBKeyRange.bound('index:', 'index:\uffff');
 const gzip = (s) => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
 /** @param {ArrayBuffer|Blob} b @returns {Promise<string>} */
 const gunzip = (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+/**
+ * The fields of one term in a loaded index, turned into maps only when a search or a change first touches the term.
+ * Building every map of a big index takes seconds, while a search touches a few terms, so opening does not wait for it.
+ */
+class LazyTerm extends Map {
+  /** @param {PackedIndex} p @param {number} mask fields that have the term @param {number} at first entry in p.lens @param {number} pos first posting */
+  constructor(p, mask, at, pos) {
+    super();
+    /** @type {{p: PackedIndex, mask: number, at: number, pos: number} | null} */
+    this.raw = { p, mask, at, pos };
+  }
+  /** Builds the maps, once. */
+  fill() {
+    const r = this.raw;
+    if (!r) return;
+    this.raw = null;
+    let { at, pos } = r;
+    for (let f = 0; f < 8; f++) {
+      if (!(r.mask & (1 << f))) continue;
+      const m = new Map();
+      for (const end = pos + r.p.lens[at++]; pos < end; pos++) m.set(r.p.ids[pos], r.p.freqs[pos]);
+      super.set(f, m);
+    }
+  }
+  get size() { this.fill(); return super.size; }
+  /** @param {any} k */ get(k) { this.fill(); return super.get(k); }
+  /** @param {any} k */ has(k) { this.fill(); return super.has(k); }
+  /** @param {any} k @param {any} v */ set(k, v) { this.fill(); return super.set(k, v); }
+  /** @param {any} k */ delete(k) { this.fill(); return super.delete(k); }
+  clear() { this.raw = null; super.clear(); }
+  keys() { this.fill(); return super.keys(); }
+  values() { this.fill(); return super.values(); }
+  entries() { this.fill(); return super.entries(); }
+  [Symbol.iterator]() { return this.entries(); }
+  /** @param {(v: any, k: any, m: Map<any, any>) => void} fn */ forEach(fn) { this.fill(); super.forEach(fn); }
+}
+
+/**
+ * A saved index: MiniSearch's own JSON without the terms, which are kept in flat typed arrays instead. For each term
+ * in `terms`, `masks` has a bit per field that has it, and `lens` the number of pages for each of those fields; `ids`
+ * and `freqs` list those pages (MiniSearch's short ids) and how often the term is on them.
+ * @typedef {{meta: any, terms: string[], masks: Uint8Array, lens: Uint32Array, ids: Uint32Array, freqs: Uint16Array}} PackedIndex
+ */
+
+/** @param {any} ms MiniSearch @returns {PackedIndex} */
+function packIndex(ms) {
+  const meta = ms.toJSON.call({ ...ms, _index: [] });
+  /** @type {string[]} */
+  const terms = [];
+  /** @type {number[]} */
+  const masks = [], lens = [];
+  let total = 0;
+  /** @type {[any, number, number][]} what to copy: a field map, or a packed term not yet turned into maps */
+  const parts = [];
+  for (const [term, data] of ms._index) {
+    let mask = 0;
+    if (data instanceof LazyTerm && data.raw) {
+      const { p, at, pos } = data.raw;
+      mask = data.raw.mask;
+      let n = 0;
+      for (let f = 0, i = at; f < 8; f++) if (mask & (1 << f)) { lens.push(p.lens[i]); n += p.lens[i++]; }
+      parts.push([p, pos, n]);
+      total += n;
+    } else {
+      for (const [f, m] of data) { if (!m.size) continue; mask |= 1 << f; lens.push(m.size); parts.push([m, 0, m.size]); total += m.size; }
+    }
+    if (!mask) continue;
+    terms.push(term);
+    masks.push(mask);
+  }
+  const ids = new Uint32Array(total), freqs = new Uint16Array(total);
+  let o = 0;
+  for (const [src, pos, n] of parts) {
+    if (src instanceof Map) for (const [id, fr] of src) { ids[o] = id; freqs[o++] = Math.min(fr, 65535); }
+    else { ids.set(src.ids.subarray(pos, pos + n), o); freqs.set(src.freqs.subarray(pos, pos + n), o); o += n; }
+  }
+  return { meta, terms, masks: Uint8Array.from(masks), lens: Uint32Array.from(lens), ids, freqs };
+}
+
+/** @param {PackedIndex} p @returns {any} MiniSearch */
+function unpackIndex(p) {
+  const ms = /** @type {any} */ (Index.loadJS({ ...p.meta, index: [] }, OPTIONS));
+  let at = 0, pos = 0;
+  for (let t = 0; t < p.terms.length; t++) {
+    const lazy = new LazyTerm(p, p.masks[t], at, pos);
+    for (let f = 0; f < 8; f++) if (p.masks[t] & (1 << f)) pos += p.lens[at++];
+    ms._index.set(p.terms[t], lazy);
+  }
+  return ms;
+}
+
 /** One search index per source, so a big source is stored and loaded apart from a small one. @type {Map<string, any>} */
 let indexes = new Map();
 /** Sources whose index changed since it was saved. @type {Set<string>} */
@@ -90,6 +182,23 @@ async function migrateSingle() {
   const docs = await tx(db, 'documents', 'readonly', (t) => t.objectStore('documents').getAll());
   if (!(await adopt(await gunzip(packed), docs))) return false;
   await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('index'));
+  return true;
+}
+
+/** Moves the saved indexes from gzip JSON (format 8) to typed arrays. @returns {Promise<boolean>} false if there is nothing to move */
+async function migrateJson() {
+  /** @type {[string, ArrayBuffer][]} */
+  const saved = [];
+  await tx(db, 'kv', 'readonly', (t) => {
+    const s = t.objectStore('kv');
+    s.getAllKeys(INDEX_KEYS).onsuccess = (e) => {
+      for (const k of /** @type {string[]} */ (/** @type {IDBRequest} */ (e.target).result)) s.get(k).onsuccess = (g) => saved.push([k.slice(6), /** @type {IDBRequest} */ (g.target).result]);
+    };
+  });
+  if (!saved.length) return false;
+  indexes = new Map();
+  for (const [id, packed] of saved) { indexes.set(id, Index.loadJSON(await gunzip(packed), OPTIONS)); dirty.add(id); }
+  await handlers.save();
   return true;
 }
 
@@ -172,7 +281,7 @@ const handlers = {
     await tx(db, 'kv', 'readwrite', (t) => t.objectStore('kv').delete('changelog')); // left by older versions
     try {
       if (format === FORMAT) {
-        /** @type {[string, ArrayBuffer][]} */
+        /** @type {[string, PackedIndex][]} */
         const saved = [];
         await tx(db, 'kv', 'readonly', (t) => {
           const s = t.objectStore('kv');
@@ -181,9 +290,10 @@ const handlers = {
           };
         });
         indexes = new Map();
-        for (const [id, packed] of saved) indexes.set(id, Index.loadJSON(await gunzip(packed), OPTIONS));
+        for (const [id, packed] of saved) indexes.set(id, unpackIndex(packed));
         return { pages: pageCount(), settings, groups, format: FORMAT };
       }
+      if (format === 8 && (await migrateJson())) return { pages: pageCount(), settings, groups, format: FORMAT };
       if (format === 7 && (await migrateSingle())) return { pages: pageCount(), settings, groups, format: FORMAT };
     } catch { /* rebuild below */ }
     await handlers.reset();
@@ -253,7 +363,7 @@ const handlers = {
     dirty.clear();
     for (const id of ids) {
       const ms = indexes.get(id);
-      const packed = ms?.documentCount ? await gzip(JSON.stringify(ms)) : null;
+      const packed = ms?.documentCount ? packIndex(ms) : null;
       if (!ms?.documentCount) indexes.delete(id);
       await tx(db, 'kv', 'readwrite', (t) => {
         if (packed) t.objectStore('kv').put(packed, `index:${id}`);

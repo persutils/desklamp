@@ -683,29 +683,47 @@ test('several documents folders are searched together and can be removed', async
   expect(errors).toEqual([]);
 });
 
-/** Rewrites the saved index as an older release kept it: one index for every source, format 7. @param {import('@playwright/test').Page} page @param {boolean} real keep the real index (one source) instead of a stand-in */
-async function saveAsFormat7(page, real) {
-  await page.evaluate(async (keep) => {
+/**
+ * Rewrites the saved index as an older release kept it: gzip JSON, either one index for every source (format 7) or
+ * one per source (format 8). @param {import('@playwright/test').Page} page @param {boolean} real keep the real index
+ * (one source) instead of a stand-in @param {number} [format]
+ */
+async function saveAsOldFormat(page, real, format = 7) {
+  await page.evaluate(async ({ keep, format }) => {
     const db = await new Promise((resolve) => { const r = indexedDB.open('desklamp', 2); r.onsuccess = () => resolve(r.result); });
     const kv = () => db.transaction('kv', 'readwrite').objectStore('kv');
     const done = (r) => new Promise((resolve) => { r.onsuccess = () => resolve(r.result); });
+    const gzip = (s) => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    // MiniSearch's own JSON, as the older releases saved it, from the typed arrays saved now.
+    const toJson = (p) => {
+      const index = [];
+      let at = 0, pos = 0;
+      p.terms.forEach((term, t) => {
+        const data = {};
+        for (let f = 0; f < 8; f++) {
+          if (!(p.masks[t] & (1 << f))) continue;
+          const m = (data[f] = {});
+          for (const end = pos + p.lens[at++]; pos < end; pos++) m[p.ids[pos]] = p.freqs[pos];
+        }
+        index.push([term, data]);
+      });
+      return JSON.stringify({ ...p.meta, index });
+    };
     const keys = await done(kv().getAllKeys());
-    const index = keep ? await done(kv().get(keys.find((k) => String(k).startsWith('index:')))) : await (async () => {
-      const gz = new Blob(['{}']).stream().pipeThrough(new CompressionStream('gzip'));
-      return new Response(gz).arrayBuffer();
-    })();
-    for (const k of keys.filter((k) => String(k).startsWith('index:'))) await done(kv().delete(k));
-    await done(kv().put(index, 'index'));
-    await done(kv().put(7, 'format'));
+    const saved = keys.filter((k) => String(k).startsWith('index:'));
+    const index = await gzip(keep ? toJson(await done(kv().get(saved[0]))) : '{}');
+    for (const k of saved) await done(kv().delete(k));
+    await done(kv().put(index, format === 7 ? 'index' : saved[0]));
+    await done(kv().put(format, 'format'));
     db.close();
-  }, real);
+  }, { keep: real, format });
 }
 
 test('an index saved before there was one per source is reused without reading documents again', async ({ page }) => {
   const folder = join(dir, 'Migrated');
   writeDocuments(folder);
   await ready(page, folder);
-  await saveAsFormat7(page, true);
+  await saveAsOldFormat(page, true);
   await page.reload();
   await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
   expect(await page.evaluate(() => window.progress.some((p) => p.includes('Reading documents')))).toBe(false);
@@ -716,6 +734,26 @@ test('an index saved before there was one per source is reused without reading d
     return new Promise((resolve) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => resolve(r.result.filter((k) => /^(index|format)/.test(k))); });
   });
   expect(keys).toEqual(['format', 'index:']);
+});
+
+test('an index saved as JSON is converted without reading documents again', async ({ page }) => {
+  const folder = join(dir, 'Converted');
+  writeDocuments(folder);
+  await ready(page, folder);
+  await saveAsOldFormat(page, true, 8);
+  await page.reload();
+  await expect(page.locator('#count')).toContainText(`${READABLE} documents`);
+  expect(await page.evaluate(() => window.progress.some((p) => p.includes('Reading documents')))).toBe(false);
+  await search(page, 'oscillator unit');
+  expect(await topHit(page)).toBe('Oscillator Unit OU-200.pdf p1');
+  const saved = await page.evaluate(async () => {
+    const db = await new Promise((resolve) => { const r = indexedDB.open('desklamp', 2); r.onsuccess = () => resolve(r.result); });
+    const kv = db.transaction('kv').objectStore('kv');
+    const get = (k) => new Promise((resolve) => { const r = kv.get(k); r.onsuccess = () => resolve(r.result); });
+    const index = await get('index:');
+    return { format: await get('format'), packed: index?.ids instanceof Uint32Array };
+  });
+  expect(saved).toEqual({ format: 9, packed: true });
 });
 
 test('an index of several sources saved the old way is rebuilt from the stored text, not the documents', async ({ browser }) => {
@@ -736,7 +774,7 @@ test('an index of several sources saved the old way is rebuilt from the stored t
   await page.keyboard.press('Escape');
   await expect(page.locator('#count')).toContainText(`${readable.length + 1} documents`, { timeout: 30000 });
   await expect(page.locator('#progress')).toBeEmpty();
-  await saveAsFormat7(page, false);
+  await saveAsOldFormat(page, false);
   await page.evaluate(() => { window.progress = []; });
   const reopened = await page.context().newPage();
   await reopened.addInitScript(fakeDocumentFolders, []);

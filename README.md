@@ -149,11 +149,11 @@ Libraries: pdf.js (reading and drawing PDFs) and MiniSearch (the search index). 
 
 Everything is stored in this browser on this PC:
 
-- The search index and the extracted page text (browser database).
+- The search index and the extracted page text (browser database). The index is saved in a compact form that opens without being rebuilt, so a large index is ready to search almost at once; each word's entries are unpacked the first time a search uses it.
 - The remembered folder links, so folders do not need to be picked again where the browser allows it.
 - Settings such as groups, sort order, recent searches and recently opened documents.
 
-Nothing is written into the document folders, and nothing is stored anywhere else. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically.
+Nothing is written into the document folders, and nothing is stored anywhere else. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically. An index saved by an older release in the previous format is converted on first start, without reading the documents again.
 
 ## Privacy and offline use
 

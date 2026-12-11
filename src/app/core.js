@@ -28,9 +28,12 @@ const closePop = (pop) => { if (isOpen(pop)) pop.hidePopover(); };
 const libUrl = (/** @type {string} */ id) => URL.createObjectURL(new Blob([$(id).textContent], { type: 'text/javascript' }));
 
 /** @type {typeof import('pdfjs-dist')} */
-let pdfjs; // loaded at the start of the page (start.js)
-const pdfWorkerUrl = libUrl('lib-pdf-worker');
-const newPdfWorker = () => new pdfjs.PDFWorker({ port: /** @type {any} */ (new Worker(pdfWorkerUrl)) });
+let pdfjs; // loaded the first time a document is read or previewed (loadPdf), so opening the page does not wait for it
+/** @type {Promise<void> | null} */
+let pdfLoading = null;
+const loadPdf = () => (pdfLoading ??= import(libUrl('lib-pdf')).then((m) => { pdfjs = m; }));
+let pdfWorkerUrl = '';
+const newPdfWorker = () => new pdfjs.PDFWorker({ port: /** @type {any} */ (new Worker(pdfWorkerUrl ||= libUrl('lib-pdf-worker'))) });
 const DOC_OPTS = { isEvalSupported: false, enableXfa: false, stopAtErrors: false, useWasm: false };
 const db = openDb();
 /** Whether the browser promised to keep the saved index when disk space is low (null: not answered yet). @type {boolean | null} */
