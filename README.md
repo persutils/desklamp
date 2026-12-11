@@ -62,6 +62,7 @@ Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part
 - Another PC opens the same file (Open existing index on the welcome screen, or Open index file in Settings) and is ready to search in seconds, instead of reading every document. Choosing the documents folder afterwards reads only documents that differ from the file.
 - When DeskLamp starts or comes back into view, it loads the file if another PC saved it since. Before saving, a PC loads any newer copy first, so the newest save wins.
 - Stop using this file leaves the file as it is and keeps the index on this PC only.
+- The welcome screen says what it is doing while a folder or index file is opened, and why when it cannot use one.
 
 ### Progress and waiting
 

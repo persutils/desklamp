@@ -40,9 +40,12 @@ $('q').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
     rename(o.hit);
   }
 });
-$('pick').onclick = $('add-folder').onclick = async () => {
-  try { await useFolder(await /** @type {any} */ (window).showDirectoryPicker({ id: 'documents', mode: 'read', startIn: 'documents' })); } catch { /* cancelled */ }
-};
+$('pick').onclick = $('add-folder').onclick = () => picked(async () => {
+  const h = await /** @type {any} */ (window).showDirectoryPicker({ id: 'documents', mode: 'read', startIn: 'documents' });
+  setupStatus(`Opening "${h.name}"…`);
+  await useFolder(h);
+  setupStatus('');
+}, (text) => { setupStatus(text); sourcesNote(text); });
 $('reconnect').onclick = askNext;
 // Reindex reads only new or changed documents and drops deleted ones; Rebuild forgets everything first.
 $('reindex').onclick = async () => {

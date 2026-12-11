@@ -1422,3 +1422,38 @@ test('a file that is not a DeskLamp index is refused and the index on this PC is
   await expect(page.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`);
   expect(errors).toEqual([]);
 });
+
+test('the welcome screen says what is happening and what went wrong, instead of staying silent', async ({ browser }) => {
+  // An unusable file: the reason shows on the welcome screen.
+  const { page: a, errors } = await newPc(browser, { b64: Buffer.from(gzipSync(Buffer.from('not an index'))).toString('base64'), t: 5 });
+  await a.locator('#setup-open').click();
+  await expect(a.locator('#setup-status')).toContainText('could not be loaded');
+  await expect(a.locator('#setup')).toBeVisible();
+
+  // A folder picker that fails for another reason than a cancel says so.
+  await a.evaluate(() => { window.showDirectoryPicker = async () => { throw new DOMException('blocked', 'SecurityError'); }; });
+  await a.locator('#pick').click();
+  await expect(a.locator('#setup-status')).toContainText('That did not work (SecurityError)');
+  // A cancelled picker stays quiet.
+  await a.evaluate(() => { window.showDirectoryPicker = async () => { throw new DOMException('cancelled', 'AbortError'); }; });
+  await a.locator('#pick').click();
+  await expect(a.locator('#setup-status')).toContainText('SecurityError');
+
+  // A question about saving that is still unanswered does not hold back the loaded index.
+  const { page: pcA } = await newPc(browser, null);
+  await pcA.locator('#pick').click();
+  await expect(pcA.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
+  await openSettings(pcA);
+  await pcA.locator('#file-save').click();
+  await expect(pcA.locator('#file-state')).toContainText('Up to date');
+  const saved = await pcA.evaluate(() => window.indexData);
+  const { page: b, errors: errorsB } = await newPc(browser, saved);
+  await b.evaluate(() => {
+    const open = window.showOpenFilePicker;
+    window.showOpenFilePicker = async (o) => { const [f] = await open(o); f.requestPermission = () => new Promise(() => {}); return [f]; };
+  });
+  await b.locator('#setup-open').click();
+  await expect(b.locator('#setup-file-text')).toContainText(`Loaded ${READABLE + extraDocuments} documents`);
+  await expect(b.locator('#setup-status')).toBeEmpty();
+  expect([...errors, ...errorsB]).toEqual([]);
+});
