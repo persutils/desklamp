@@ -26,7 +26,7 @@ const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>':
 const VERSION = process.env.VERSION ? esc(process.env.VERSION + (process.env.DATE ? ` \u00b7 ${process.env.DATE}` : '')) : 'dev';
 
 // The page script is these files joined in this order, so what one file defines is ready for the next.
-const APP_PARTS = ['core', 'folders', 'reading', 'filters', 'results', 'recents', 'scope', 'sources', 'progress', 'settings', 'start'];
+const APP_PARTS = ['core', 'folders', 'reading', 'filters', 'results', 'recents', 'scope', 'sources', 'progress', 'indexfile', 'settings', 'start'];
 const parts = {
   VERSION,
   STYLES: read('src/styles.css'),

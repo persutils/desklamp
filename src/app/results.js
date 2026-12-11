@@ -392,6 +392,7 @@ function rename(h) {
     const fix = { title: $('edit-title').value.trim(), rev: $('edit-rev').value.trim(), type: $('edit-type').value.trim().toUpperCase() };
     const type = { code: fix.type || autoType(m), name: $('edit-typename').value.trim() };
     settings = await call('fix', { document: m, fix, typeName: type });
+    pushIndex();
     render(h.id);
   };
   d.showModal();

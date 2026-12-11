@@ -89,6 +89,9 @@ if (!('showDirectoryPicker' in window)) {
   for (const id of ['pick', 'add-folder']) $(id).hidden = true;
   $('pick-unsupported').hidden = false;
 }
+if (!canUseFiles) $('setup-file').hidden = $('file-section').hidden = true;
+indexFile = (await kvGet('indexFile')) || null;
+fileState = (await kvGet('indexFileState')) || fileState;
 if (!folders.size && !documents.size && !files.size) $('setup').hidden = false;
 await showFolders(true);
 await showAccess();
@@ -99,6 +102,7 @@ $('q').focus();
 timed('startup until ready', performance.now());
 trail('page ready');
 if ($('q').value.trim()) runSearch(); // typed before the page was ready
+await pullIndex(); // an index file saved on another PC since this PC last used it
 connect();
 
 // A new search: back to the search box with nothing typed, from the taskbar shortcut ("?new=1").

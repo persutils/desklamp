@@ -31,9 +31,14 @@
     <p class="lead">Search your documents on this PC, including part numbers. DeskLamp works offline and never connects to the internet.</p>
     <div class="card">
       <h2>Add your documents</h2>
-      <p>Pick any folder, from one small folder up to a whole OneDrive. DeskLamp reads the documents in the background and shows its progress, and you can search meanwhile. More folders can be added in Settings, under Sources.</p>
+      <p>Pick any folder, small or large. DeskLamp reads the documents in the background and shows its progress, and you can search meanwhile. More folders can be added in Settings, under Sources.</p>
       <button id="pick" class="accent">Choose documents folder</button>
       <p id="pick-unsupported" role="alert" hidden>This browser can't choose folders. Open DeskLamp in Microsoft Edge or Google Chrome.</p>
+    </div>
+    <div class="card" id="setup-file">
+      <h2>Already have an index?</h2>
+      <p id="setup-file-text" role="status">Open the index file you saved on another PC, wherever you keep it. It loads in seconds, instead of DeskLamp reading every document again.</p>
+      <button id="setup-open">Open existing index</button>
     </div>
   </section>
   <section id="list" aria-label="Results">
@@ -88,7 +93,7 @@
     </section>
     <section aria-labelledby="s-folders">
       <h2 id="s-folders">Sources</h2>
-      <p class="hint">Search covers every source below. Pick any folder, from one small folder up to a whole OneDrive. A folder that contains sources you already added merges them into one, and documents already read are never read again. DeskLamp never connects to the internet, so it cannot read a web link.</p>
+      <p class="hint">Search covers every source below. Pick any folder, small or large. A folder that contains sources you already added merges them into one, and documents already read are never read again. DeskLamp never connects to the internet, so it cannot read a web link.</p>
       <p id="sources-note" class="hint" role="status"></p>
       <div id="sources-plan" class="plan" role="group" hidden></div>
       <p id="folders-empty" class="hint">No folders yet.</p>
@@ -98,9 +103,19 @@
         <button id="reconnect" hidden>Allow folder access</button>
       </div>
     </section>
+    <section aria-labelledby="s-file" id="file-section">
+      <h2 id="s-file">Index file</h2>
+      <p class="hint">DeskLamp keeps your index, corrections and groups in one file, kept up to date as it changes. Save it anywhere your other PCs can reach, then open it there.</p>
+      <p id="file-state" role="status"></p>
+      <div class="row">
+        <button type="button" id="file-open">Open index file</button>
+        <button type="button" id="file-save">Save index as…</button>
+        <button type="button" id="file-stop" hidden>Stop using this file</button>
+      </div>
+    </section>
     <section aria-labelledby="s-groups">
       <h2 id="s-groups">Groups</h2>
-      <p class="hint">Groups let you search only inside certain kinds of content, such as a parts list. One group per line: a name, a colon, then the headings that start it, separated by commas. A group runs from its heading to the next numbered heading. Use it as <code>group:Parts</code>; <code>has:part</code> finds pages with a part number. Saved on this PC only.</p>
+      <p class="hint">Groups let you search only inside certain kinds of content, such as a parts list. One group per line: a name, a colon, then the headings that start it, separated by commas. A group runs from its heading to the next numbered heading. Use it as <code>group:Parts</code>; <code>has:part</code> finds pages with a part number. Saved with your index.</p>
       <label for="groups-text">Groups</label>
       <textarea id="groups-text" rows="4" spellcheck="false" placeholder="Parts: parts list, spare parts&#10;Equipment: tools, special tools&#10;Materials: consumables, materials"></textarea>
       <div class="row"><button id="groups-save">Save groups</button> <span id="groups-note" class="hint" role="status"></span></div>
@@ -132,7 +147,7 @@
     <label>Revision <input id="edit-rev"></label>
     <label>Type <input id="edit-type"></label>
     <label id="edit-typename-wrap">Plain name for all <b id="edit-typename-code"></b> documents <input id="edit-typename"></label>
-    <p class="hint">Leave a field empty to use what DeskLamp found in the document. Saved on this PC.</p>
+    <p class="hint">Leave a field empty to use what DeskLamp found in the document. Saved with your index.</p>
     <menu><button value="save" class="accent">Save</button> <button value="cancel">Cancel</button></menu>
   </form>
 </dialog>

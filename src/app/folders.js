@@ -12,17 +12,25 @@ async function askNext() {
   for (const [d, mode, id] of all) {
     if (!declined.has(d) && !(await granted(d, mode))) waiting.push(d.requestPermission({ mode }).then((r) => /** @type {const} */ ([d, r, id])));
   }
+  const file = indexFile && !declined.has(/** @type {any} */ (indexFile)) && !(await granted(/** @type {any} */ (indexFile), 'readwrite')) ? indexFile : null;
+  const asked = file?.requestPermission({ mode: 'readwrite' });
   for (const [d, r, id] of await Promise.all(waiting)) {
     trail(`documents folder access ${r}`);
     if (r !== 'granted') declined.add(d);
     else connect(id);
+  }
+  if (file) {
+    const r = await asked;
+    trail(`index file access ${r}`);
+    if (r !== 'granted') declined.add(/** @type {any} */ (file));
+    else loadNewer();
   }
   await showAccess();
 }
 
 /** Shows the Allow button while a folder still needs permission. */
 async function showAccess() {
-  let waiting = false;
+  let waiting = !!indexFile && !(await granted(/** @type {any} */ (indexFile), 'readwrite'));
   for (const id of sourceIds()) { const d = folders.get(id); if (d && !(await granted(d, 'read'))) waiting = true; }
   $('reconnect').hidden = !waiting;
   $('settings-flag').hidden = !waiting;
@@ -114,6 +122,7 @@ const keepFolders = () => { scheduleSettings(); return kvPut('folders', Object.f
 async function setSources(ids, exclude = settings.exclude, merged = settings.merged) {
   settings = await call('setSources', { sources: ids, exclude, merged });
   showFolders(true);
+  pushIndex();
 }
 
 /**
@@ -123,6 +132,11 @@ async function setSources(ids, exclude = settings.exclude, merged = settings.mer
 async function useFolder(h, id) {
   if (id === undefined) {
     for (const [k, f] of folders) if (await f.isSameEntry(h)) id = k;
+  }
+  if (id === undefined) {
+    // A source from a loaded index file that has no folder on this PC yet: the one with this name, or the first one.
+    const missing = sourceIds().filter((k) => !folders.has(k));
+    id = missing.find((k) => k === h.name) ?? (folders.size ? undefined : missing[0]);
   }
   if (id === undefined && folders.size && (await offerMerge(h))) return;
   if (id === undefined) {
@@ -313,12 +327,13 @@ async function sync(entries, ids = sourceIds()) {
   }
   for (const e of todo) found[documents.has(e.path) ? 'changed' : 'added']++;
   await readAll(todo, g);
+  if (g === gen && (changed || todo.length)) pushIndex();
   return found;
 }
 
 /** Files found new, changed or removed by the check in progress. @type {Change[]} */
 let batch = [];
-// A first read of more than this waits for a go-ahead, since online-only OneDrive files are downloaded when read.
+// A first read of more than this waits for a go-ahead, since online-only files are downloaded when read.
 const BIG_COUNT = 2000, BIG_BYTES = 4 * 1073741824;
 /** @type {Set<string>} sources whose next large read is already approved */ const approved = new Set();
 /**

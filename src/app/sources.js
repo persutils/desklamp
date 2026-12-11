@@ -158,7 +158,7 @@ function showPlan() {
     h.textContent = `Adding "${p.h.name}" merges ${p.names.map((n) => `"${n}"`).join(', ')} into it`;
     item(`${p.kept.toLocaleString()} documents already read are kept as they are, and are not read again.`);
     item(p.count ? `${p.count.toLocaleString()} more documents will be read (${fmtSize(p.bytes)}).` : 'There is nothing more to read.');
-    if (p.count) item('Online-only OneDrive files are downloaded to this PC when they are read.');
+    if (p.count) item('Online-only files are downloaded to this PC when they are read.');
     go.textContent = 'Merge and continue';
     go.onclick = () => mergeFolders();
     no.textContent = 'Cancel';
@@ -166,7 +166,7 @@ function showPlan() {
   } else {
     h.textContent = `Read ${p.count.toLocaleString()} documents?`;
     item(`${fmtSize(p.bytes)} will be read. Nothing is read until you continue.`);
-    item('Online-only OneDrive files are downloaded to this PC when they are read, which can take a while and use disk space.');
+    item('Online-only files are downloaded to this PC when they are read, which can take a while and use disk space.');
     go.textContent = 'Read documents';
     go.onclick = () => { const { ids, entries } = p; plan = null; approved.add(ids.join('\n')); showPlan(); endWait('plan'); sync(entries, ids); };
     no.textContent = 'Not now';

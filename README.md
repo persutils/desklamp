@@ -1,6 +1,6 @@
 # DeskLamp
 
-DeskLamp searches the text inside a folder of PDF files. It runs entirely in the browser (Edge), makes no network connections, and keeps everything on the PC it runs on.
+DeskLamp searches the text inside a folder of PDF files. It runs entirely in the browser (Edge), makes no network connections, and keeps everything on the PC it runs on, or in an index file you choose.
 
 Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part number, and get the matching pages with a preview and the matches highlighted.
 
@@ -56,6 +56,13 @@ Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part
 - Settings shows what the last check found: files added, changed or removed, in plain words.
 - Documents that could not be read are listed as problems.
 
+### Index file
+
+- The index, your corrections to document details, and groups can be kept in one file of your choice (Settings, Index file, Save index as). Each change to the index saves the file again; while documents are being read, it is saved at most every 10 minutes.
+- Another PC opens the same file (Open existing index on the welcome screen, or Open index file in Settings) and is ready to search in seconds, instead of reading every document. Choosing the documents folder afterwards reads only documents that differ from the file.
+- When DeskLamp starts or comes back into view, it loads the file if another PC saved it since. Before saving, a PC loads any newer copy first, so the newest save wins.
+- Stop using this file leaves the file as it is and keeps the index on this PC only.
+
 ### Progress and waiting
 
 - Anything slow shows a line of text and a progress bar in the footer, with a larger copy in Settings. A bar fills when the amount is known and slides when it is not.
@@ -102,6 +109,7 @@ Filters can be used alone, with no search words, to list the matching documents 
 
 - **Library**: counts, the files found by the last check, and documents with problems.
 - **Sources**: the folders being searched, their subfolders, and what each needs on this PC.
+- **Index file**: the file the index is kept in, when it was last saved and by which PC, and buttons to open another file, save as a new one, or stop using it.
 - **Groups**: the page groups used by `group:`.
 - **Search health**: statistics about the index.
 - **This PC**: storage use and whether the browser keeps the index when disk space is low.
@@ -134,6 +142,7 @@ The app is plain JavaScript with no bundler. At build time the files are joined 
 | `src/app/scope.js` | Search scope, preview page and match stepping, highlights |
 | `src/app/sources.js` | The sources list in Settings, merge and subfolder choices |
 | `src/app/progress.js` | Waiting and progress bars, status line, support report |
+| `src/app/indexfile.js` | Saving the index to a chosen file and loading it, including newer copies saved by another PC |
 | `src/app/settings.js` | The Settings page and its shortcuts |
 | `src/app/start.js` | Event wiring and startup, including install-related launch handling |
 | `src/search.js` | Text cleaning, tokens, queries, snippets (shared by page and worker) |
@@ -147,13 +156,13 @@ Libraries: pdf.js (reading and drawing PDFs) and MiniSearch (the search index). 
 
 ## Data and storage
 
-Everything is stored in this browser on this PC:
+Everything is stored in this browser on this PC, and optionally also in an index file you choose:
 
 - The search index and the extracted page text (browser database). The index is saved in a compact form that opens without being rebuilt, so a large index is ready to search almost at once; each word's entries are unpacked the first time a search uses it.
 - The remembered folder links, so folders do not need to be picked again where the browser allows it.
 - Settings such as groups, sort order, recent searches and recently opened documents.
 
-Nothing is written into the document folders, and nothing is stored anywhere else. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically. An index saved by an older release in the previous format is converted on first start, without reading the documents again.
+Nothing is written into the document folders. The only file DeskLamp writes is the index file, and only once you choose one. It holds the index, page text, document details, corrections, groups and open counts in one compressed file; folder links stay on each PC. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically. An index saved by an older release in the previous format is converted on first start, without reading the documents again.
 
 ## Privacy and offline use
 

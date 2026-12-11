@@ -28,6 +28,7 @@
     "src/app/scope.js",
     "src/app/sources.js",
     "src/app/progress.js",
+    "src/app/indexfile.js",
     "src/app/settings.js",
     "src/app/start.js"
   ]

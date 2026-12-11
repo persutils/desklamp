@@ -1318,3 +1318,100 @@ test('short steps show in Settings only, never in the footer', async ({ page }) 
   expect(seen.some((t) => t.startsWith('Reading'))).toBe(true);
   expect(errors).toEqual([]);
 });
+
+/**
+ * Stands in for the index file pickers: one file held in memory. window.indexData holds its base64 bytes and modified
+ * time, and window.setIndexFile replaces it, as if another PC saved it. @param {{b64: string, t: number}|null} seed
+ */
+function fakeIndexFile(seed) {
+  window.indexData = seed;
+  window.setIndexFile = (d) => { window.indexData = d; };
+  const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+  const file = {
+    kind: 'file', name: 'DeskLamp index.dlx',
+    queryPermission: async () => 'granted', requestPermission: async () => 'granted', isSameEntry: async (o) => o === file,
+    getFile: async () => new File(window.indexData ? [bytes(window.indexData.b64)] : [], 'DeskLamp index.dlx', { lastModified: window.indexData?.t ?? 0 }),
+    createWritable: async () => {
+      const parts = [];
+      return {
+        write: async (d) => { parts.push(d); },
+        close: async () => {
+          const u8 = new Uint8Array(await new Blob(parts).arrayBuffer());
+          let s = '';
+          for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+          window.indexData = { b64: btoa(s), t: Math.max(Date.now(), (window.indexData?.t ?? 0) + 1) };
+        },
+      };
+    },
+  };
+  window.showSaveFilePicker = async () => file;
+  window.showOpenFilePicker = async () => [file];
+}
+
+/** Opens a new PC's page with the index file stand-in. @param {import('@playwright/test').Browser} browser @param {any} seed */
+async function newPc(browser, seed) {
+  const page = await (await browser.newContext()).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(fakeIndexFile, seed);
+  await page.addInitScript(fakeDiskFolder, readTree(join(dir, 'Documents')));
+  await page.addInitScript(() => {
+    window.progress = [];
+    new MutationObserver(() => window.progress.push(document.querySelector('#progress')?.textContent)).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await page.goto(PAGE);
+  return { page, errors };
+}
+
+test('the index is saved to a chosen file, and another PC opens it instead of reading every document', async ({ browser }) => {
+  const { page: a, errors } = await newPc(browser, null);
+  await a.locator('#pick').click();
+  await expect(a.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
+  await openSettings(a);
+  await expect(a.locator('#file-state')).toContainText('No index file');
+  await expect(a.locator('#file-stop')).toBeHidden();
+  await a.locator('#file-save').click();
+  await expect(a.locator('#file-state')).toContainText('DeskLamp index.dlx · Up to date · saved');
+  await expect(a.locator('#file-state')).toContainText('by this PC');
+  await expect(a.locator('#file-open')).toHaveText('Open another index file');
+  const saved = await a.evaluate(() => window.indexData);
+  expect(saved.b64.length).toBeGreaterThan(1000);
+
+  const { page: b, errors: errorsB } = await newPc(browser, saved);
+  await expect(b.locator('#setup-file')).toBeVisible();
+  await b.locator('#setup-open').click();
+  await expect(b.locator('#setup-file-text')).toContainText(`Loaded ${READABLE + extraDocuments} documents`);
+  await expect(b.locator('#setup-open')).toBeHidden();
+  await b.locator('#pick').click();
+  await expect(b.locator('#setup')).toBeHidden();
+  await expect(b.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`);
+  await search(b, 'oscillator unit');
+  expect(await topHit(b)).toBe('Oscillator Unit OU-200.pdf p1');
+  expect(await b.evaluate(() => window.progress.some((p) => p?.includes('Reading documents')))).toBe(false);
+  await openSettings(b);
+  await expect(b.locator('#file-state')).toContainText('by another PC');
+  await expect(b.locator('#folders-list li')).toHaveCount(1);
+
+  // Groups saved on one PC reach the other when it comes back to DeskLamp.
+  await a.locator('#groups-text').fill('Parts: spare parts');
+  await a.locator('#groups-save').click();
+  await expect.poll(() => a.evaluate(() => window.indexData.t)).toBeGreaterThan(saved.t);
+  const newer = await a.evaluate(() => window.indexData);
+  await b.evaluate((d) => { window.setIndexFile(d); document.dispatchEvent(new Event('visibilitychange')); }, newer);
+  await expect(b.locator('#groups-text')).toHaveValue('Parts: spare parts');
+
+  await b.locator('#file-stop').click();
+  await expect(b.locator('#file-state')).toContainText('No index file');
+  expect([...errors, ...errorsB]).toEqual([]);
+});
+
+test('a file that is not a DeskLamp index is refused and the index on this PC is kept', async ({ browser }) => {
+  const { page, errors } = await newPc(browser, { b64: Buffer.from(gzipSync(Buffer.from('not an index'))).toString('base64'), t: 5 });
+  await page.locator('#pick').click();
+  await expect(page.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
+  await openSettings(page);
+  await page.locator('#file-open').click();
+  await expect(page.locator('#file-state')).toContainText('could not be loaded');
+  await expect(page.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`);
+  expect(errors).toEqual([]);
+});
