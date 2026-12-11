@@ -1,8 +1,8 @@
 // ---- Waiting ----
 // Anything that takes a while registers a wait: a line of text and a progress bar in the footer, and a larger copy in
-// Settings. A value from 0 to 1 gives a bar that fills, no value a bar that slides, and `bar: false` text only. A `quick`
+// Details. A value from 0 to 1 gives a bar that fills, no value a bar that slides, and `bar: false` text only. A `quick`
 // wait is only shown once it has lasted a moment, so short jobs don't flash. A `settingsOnly` wait (a short step such as
-// loading or saving the index) appears only in Settings; the footer is for long background jobs. The latest of those is
+// loading or saving the index) appears only in Details; the footer is for long background jobs. The latest of those is
 // the one in the footer.
 /** @typedef {{text: string, value?: number|null, bar: boolean, quick: boolean, settingsOnly: boolean, since: number, said: number}} Wait */
 /** @type {Map<string, Wait>} */
@@ -72,9 +72,9 @@ function showWaits() {
   }
   scheduleSettings();
 }
-/** The rows in Settings, by wait key. A row is kept and updated, not rebuilt, so its bar fills on instead of restarting. @type {Map<string, {row: HTMLElement, text: HTMLElement, bar: HTMLElement}>} */
+/** The rows in Details, by wait key. A row is kept and updated, not rebuilt, so its bar fills on instead of restarting. @type {Map<string, {row: HTMLElement, text: HTMLElement, bar: HTMLElement}>} */
 const waitRows = new Map();
-/** The waits in Settings, each with its own bar. */
+/** The waits in Details, each with its own bar. */
 function renderWaits() {
   const shown = new Set(shownWaits());
   const rows = [];

@@ -40,9 +40,12 @@ $('q').addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
     rename(o.hit);
   }
 });
-$('pick').onclick = $('add-folder').onclick = async () => {
-  try { await useFolder(await /** @type {any} */ (window).showDirectoryPicker({ id: 'documents', mode: 'read', startIn: 'documents' })); } catch { /* cancelled */ }
-};
+$('pick').onclick = $('add-folder').onclick = () => picked(async () => {
+  const h = await /** @type {any} */ (window).showDirectoryPicker({ id: 'documents', mode: 'read', startIn: 'documents' });
+  setupStatus(`Opening "${h.name}"…`);
+  await useFolder(h);
+  setupStatus('');
+}, (text) => { setupStatus(text); sourcesNote(text); });
 $('reconnect').onclick = askNext;
 // Reindex reads only new or changed documents and drops deleted ones; Rebuild forgets everything first.
 $('reindex').onclick = async () => {
@@ -55,12 +58,12 @@ $('rebuild').onclick = async () => {
   if (!b.dataset.sure) {
     b.dataset.sure = '1';
     b.textContent = 'Read every document again?';
-    b.onblur = () => { delete b.dataset.sure; b.textContent = 'Rebuild from scratch'; };
+    b.onblur = () => { delete b.dataset.sure; b.textContent = 'Rebuild'; };
     return;
   }
   b.onblur = null;
   delete b.dataset.sure;
-  b.textContent = 'Rebuild from scratch';
+  b.textContent = 'Rebuild';
   trail('rebuild');
   const entries = [...files.values()];
   setWait('reset', 'Clearing the index…');
@@ -86,9 +89,10 @@ if (!('showDirectoryPicker' in window)) {
   for (const id of ['pick', 'add-folder']) $(id).hidden = true;
   $('pick-unsupported').hidden = false;
 }
-if (!canUseFiles) $('setup-file').hidden = $('file-section').hidden = true;
+if (!canUseFiles) $('setup-file').hidden = $('setup-hint').hidden = $('file-section').hidden = true;
 indexFile = (await kvGet('indexFile')) || null;
 fileState = (await kvGet('indexFileState')) || fileState;
+watchIndexFile();
 if (!folders.size && !documents.size && !files.size) $('setup').hidden = false;
 await showFolders(true);
 await showAccess();

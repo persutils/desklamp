@@ -137,7 +137,7 @@ async function fileOf(m, ask = true) {
   if (e) return e.file();
   const id = sourceOf(m.path);
   let root = folders.get(id);
-  if (!root) { if (ask) showNote(`Choose the folder "${sourceLabel(id)}" on this PC (Settings) to open this document.`); return null; }
+  if (!root) { if (ask) showNote(`Choose the folder "${sourceLabel(id)}" on this PC (Details, under Sources) to open this document.`); return null; }
   if (!(await granted(root, 'read'))) {
     if (!ask || (await root.requestPermission({ mode: 'read' })) !== 'granted') return null;
     connect(id);
@@ -148,7 +148,7 @@ async function fileOf(m, ask = true) {
     for (const p of parts.slice(0, -1)) h = await h.getDirectoryHandle(p);
     return await (await h.getFileHandle(parts.at(-1))).getFile();
   } catch {
-    if (ask) showNote(`"${display(m)}" was not found in the folder "${sourceLabel(id)}". Choose the folder that holds it (Settings).`);
+    if (ask) showNote(`"${display(m)}" was not found in the folder "${sourceLabel(id)}". Choose the folder that holds it (Details, under Sources).`);
     return null;
   }
 }

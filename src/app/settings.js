@@ -1,5 +1,5 @@
-// ---- Settings page: every control that used to sit in the bottom bar ----
-const settingsOpen = () => document.body.dataset.view === 'settings';
+// ---- Details panel: opens under the bottom bar with the library, sources, index location and technical details ----
+const settingsOpen = () => !$('settings').hidden;
 const fmtSize = (/** @type {number} */ n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1048576)).toLocaleString()} MB`);
 
 let settingsTimer = 0;
@@ -24,24 +24,27 @@ async function renderSettings() {
     return li;
   }));
   await showIndexFile();
+  $('log').textContent = [...trailLines().slice(-12), ...(consoleLog.length ? ['', 'Errors and warnings:', ...consoleLines().slice(-6)] : [])].join('\n');
+  $('log').scrollTop = $('log').scrollHeight;
   if (run !== settingsRun) return; // a newer refresh is already painting
   await showFolders();
 }
 // Catch up with changes held back while the person was working in the folder list.
 $('folders-list').addEventListener('focusout', () => setTimeout(() => { if (foldersStale && !folderListBusy()) showFolders(); }, 0));
 
-/** Shows or hides the settings page. @param {boolean} on */
+/** Opens or closes the Details panel; the page above stays usable. @param {boolean} on */
 function showSettings(on) {
   if (settingsOpen() === on) return Promise.resolve();
   return changeScreen(() => {
-    document.body.dataset.view = on ? 'settings' : '';
     $('settings').hidden = !on;
-    trail(on ? 'open settings' : 'close settings');
-    if (on) { renderSettings(); $('settings-h').focus(); } else { $('q').focus(); schedulePreview(); }
+    $('settings-open').setAttribute('aria-expanded', String(on));
+    $('settings-arrow').textContent = on ? '▾' : '▴';
+    trail(on ? 'open details' : 'close details');
+    if (on) renderSettings(); else $('q').focus();
+    schedulePreview();
   });
 }
-$('settings-open').onclick = () => showSettings(true);
-$('settings-back').onclick = () => showSettings(false);
+$('settings-open').onclick = () => showSettings(!settingsOpen());
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && settingsOpen() && !document.querySelector('dialog[open]')) { e.preventDefault(); showSettings(false); }
   else if (e.key === 'F3' && !settingsOpen()) { e.preventDefault(); stepMatch(e.shiftKey ? -1 : 1); }

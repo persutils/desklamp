@@ -38,6 +38,12 @@ test.beforeAll(() => {
 });
 test.afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+/** Without index file pickers the welcome screen closes once a documents folder is chosen; index file tests add their own. */
+function noIndexFile() {
+  for (const k of ['showOpenFilePicker', 'showSaveFilePicker']) { delete Object.getPrototypeOf(window)[k]; delete window[k]; }
+}
+test.beforeEach(({ context }) => context.addInitScript(noIndexFile));
+
 /** Reads a folder from disk as nested base64 files, for the stand-in folder picker. @param {string} folder @returns {any} */
 function readTree(folder) {
   const out = { name: basename(folder), files: {}, dirs: {} };
@@ -112,28 +118,34 @@ async function ready(page, folder = join(dir, 'Documents')) {
 /** Replaces what the stand-in documents folder holds, as if files changed on disk. @param {import('@playwright/test').Page} page @param {string} folder */
 const changeOnDisk = (page, folder) => page.evaluate((t) => window.setTree(t), readTree(folder));
 
-/** Opens the Settings page. @param {import('@playwright/test').Page} page */
+/** Opens the Details panel. @param {import('@playwright/test').Page} page */
 async function openSettings(page) {
   await page.locator('#settings-open').click();
   await expect(page.locator('#settings')).toBeVisible();
 }
 
-test('a background refresh of Settings leaves a folder control that is being used alone', async ({ page }) => {
+/** Closes the Details panel. @param {import('@playwright/test').Page} page */
+async function closeSettings(page) {
+  await page.locator('#settings-open').click();
+  await expect(page.locator('#settings')).toBeHidden();
+}
+
+test('a background refresh of Details leaves a folder control that is being used alone', async ({ page }) => {
   const errors = await ready(page);
   await openSettings(page);
   const rm = page.locator('#folders-list li').first().getByRole('button', { name: /^Remove/ });
   await rm.click();
   await expect(rm).toContainText('from the index?');
-  // Let the page refresh Settings itself, as it does while documents are being read.
+  // Let the page refresh Details itself, as it does while documents are being read.
   await page.evaluate(() => new Promise((done) => { document.getElementById('q').dispatchEvent(new Event('input')); setTimeout(done, 1200); }));
   await expect(page.locator('#folders-list li').first().getByRole('button', { name: /from the index\?/ })).toBeFocused();
   expect(errors).toEqual([]);
 });
 
-test('the progress bar in Settings keeps filling while documents are read, and is not rebuilt', async ({ page }) => {
+test('the progress bar in Details keeps filling while documents are read, and is not rebuilt', async ({ page }) => {
   const errors = await ready(page);
   await openSettings(page);
-  // Slow each document down so the read lasts several refreshes of Settings.
+  // Slow each document down so the read lasts several refreshes of Details.
   await page.evaluate(() => {
     const read = Blob.prototype.arrayBuffer;
     Blob.prototype.arrayBuffer = async function () { await new Promise((r) => setTimeout(r, 300)); return read.call(this); };
@@ -485,14 +497,16 @@ test('preview draws the page and highlights the words', async ({ page }) => {
   })).toBeGreaterThan(50);
 });
 
-test('the main window is only search and one Settings button; Settings holds the controls', async ({ page }) => {
+test('the main window is search and a bottom bar; the Details panel under it holds the controls', async ({ page }) => {
   await ready(page);
   await expect(page.locator('#settings')).toBeHidden();
   for (const id of ['#reindex', '#add-folder', '#copy-details']) await expect(page.locator(id)).toBeHidden();
-  await expect(page.locator('footer button')).toHaveCount(1);
+  await expect(page.locator('footer button:visible')).toHaveCount(1);
+  await expect(page.locator('#settings-open')).toHaveAttribute('aria-expanded', 'false');
   await openSettings(page);
-  await expect(page.locator('#q')).toBeHidden();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+  await expect(page.locator('#settings-open')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#q')).toBeVisible();
+  await expect(page.locator('#settings h2')).toHaveText(['Library', 'Sources', 'Index location', 'Technical details']);
   await expect(page.locator('#problems-count')).toHaveText('3');
   await expect(page.locator('#reindex')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -519,7 +533,6 @@ test('lists problem documents', async ({ page }) => {
 async function copiedDetails(page) {
   await page.evaluate(() => { navigator.clipboard.writeText = async (/** @type {string} */ s) => { /** @type {any} */ (window).copied = s; }; });
   await openSettings(page);
-  await page.locator('#settings details:has(#copy-details) summary').click();
   await page.locator('#copy-details').click();
   await expect(page.locator('#copy-note')).toHaveText('Copied');
   return page.evaluate(() => /** @type {any} */ (window).copied);
@@ -648,6 +661,7 @@ test('several documents folders are searched together and can be removed', async
   ];
   const open = async (list) => {
     const page = await (await browser.newContext()).newPage();
+    await page.addInitScript(noIndexFile);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(fakeDocumentFolders, list);
@@ -856,7 +870,6 @@ for (const scheme of ['light', 'dark']) {
     const found = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)));
     expect(found).toEqual([]);
     await openSettings(page);
-    await page.locator('#settings details:has(#copy-details) summary').click();
     await page.locator('.subs summary').click();
     const inSettings = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)));
     expect(inSettings).toEqual([]);
@@ -900,6 +913,7 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   const lamp = makePdf([['Lamp shade sequence', 'Turn in a star pattern']], 'Lamp Guide').toString('base64');
   const label = makePdf([['Label replacement kit', 'Use the orange marker']], 'Label Guide').toString('base64');
   const page = await (await browser.newContext()).newPage();
+  await page.addInitScript(noIndexFile);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript((initial) => {
@@ -1171,7 +1185,7 @@ test('a page opened without a launch queue (a plain tab) still starts, and "?new
   expect(errors).toEqual([]);
 });
 
-test('Settings opens and closes with a fade, or at once when less motion is asked for', async ({ page }) => {
+test('Details opens and closes with a fade, or at once when less motion is asked for', async ({ page }) => {
   const errors = await ready(page);
   await page.evaluate(() => {
     window.fades = 0;
@@ -1179,24 +1193,22 @@ test('Settings opens and closes with a fade, or at once when less motion is aske
     document.startViewTransition = (f) => { window.fades++; return start(f); };
   });
   await openSettings(page);
-  await page.locator('#settings-back').click();
-  await expect(page.locator('#settings')).toBeHidden();
+  await closeSettings(page);
   expect(await page.evaluate(() => window.fades)).toBe(2);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openSettings(page);
   expect(await page.evaluate(() => window.fades)).toBe(2);
   // Without View Transitions at all (an older browser) the screens still change.
-  await page.locator('#settings-back').click();
+  await closeSettings(page);
   await page.evaluate(() => { document.startViewTransition = undefined; });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await openSettings(page);
-  await page.locator('#settings-back').click();
-  await expect(page.locator('#settings')).toBeHidden();
+  await closeSettings(page);
   expect(errors).toEqual([]);
 });
 
 
-test('short steps show in Settings only, never in the footer', async ({ page }) => {
+test('short steps show in Details only, never in the footer', async ({ page }) => {
   const errors = await ready(page);
   const seen = await page.evaluate(() => window.progress.filter(Boolean));
   expect(seen.filter((t) => /Loading the index|Saving the index|documents found/.test(t))).toEqual([]);
@@ -1249,14 +1261,18 @@ async function newPc(browser, seed) {
   return { page, errors };
 }
 
-test('the index is saved to a chosen file, and another PC opens it instead of reading every document', async ({ browser }) => {
+test('the welcome screen asks where to keep the index, and another PC opens it instead of reading every document', async ({ browser }) => {
   const { page: a, errors } = await newPc(browser, null);
+  await expect(a.locator('#setup-hint')).toContainText('behind the picker window');
   await a.locator('#pick').click();
+  // Step 1 done: reading starts, and the welcome screen waits for step 2.
+  await expect(a.locator('#setup-folder-done')).toContainText('✓ Documents');
   await expect(a.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
+  await expect(a.locator('#setup')).toBeVisible();
+  await a.locator('#setup-save').click();
+  await expect(a.locator('#setup')).toBeHidden();
   await openSettings(a);
-  await expect(a.locator('#file-state')).toContainText('No index file');
-  await expect(a.locator('#file-stop')).toBeHidden();
-  await a.locator('#file-save').click();
+  await expect(a.locator('#s-file')).toHaveText('Index location');
   await expect(a.locator('#file-state')).toContainText('DeskLamp index.dlx · Up to date · saved');
   await expect(a.locator('#file-state')).toContainText('by this PC');
   await expect(a.locator('#file-open')).toHaveText('Open another index file');
@@ -1264,10 +1280,8 @@ test('the index is saved to a chosen file, and another PC opens it instead of re
   expect(saved.b64.length).toBeGreaterThan(1000);
 
   const { page: b, errors: errorsB } = await newPc(browser, saved);
-  await expect(b.locator('#setup-file')).toBeVisible();
   await b.locator('#setup-open').click();
-  await expect(b.locator('#setup-file-text')).toContainText(`Loaded ${READABLE + extraDocuments} documents`);
-  await expect(b.locator('#setup-open')).toBeHidden();
+  await expect(b.locator('#setup-file-text')).toContainText(`${READABLE + extraDocuments} documents loaded`);
   // Both pickers filter on the index extension only, and the suggested name has it, so a saved file shows by default.
   for (const o of [...(await a.evaluate(() => window.pickerOptions)), ...(await b.evaluate(() => window.pickerOptions))]) {
     expect(o.types).toEqual([{ description: 'DeskLamp index', accept: { 'application/x-desklamp-index': ['.dlx'] } }]);
@@ -1280,12 +1294,14 @@ test('the index is saved to a chosen file, and another PC opens it instead of re
   await search(b, 'oscillator unit');
   expect(await topHit(b)).toBe('Oscillator Unit OU-200.pdf p1');
   expect(await b.evaluate(() => window.progress.some((p) => p?.includes('Reading documents')))).toBe(false);
+  await expect(b.locator('#file-allow')).toBeHidden();
+  await expect(b.locator('#file-status')).toContainText('Index synced');
   await openSettings(b);
   await expect(b.locator('#file-state')).toContainText('by another PC');
   await expect(b.locator('#folders-list li')).toHaveCount(1);
 
   // A correction saved on one PC reaches the other when it comes back to DeskLamp.
-  await a.locator('#settings-back').click();
+  await closeSettings(a);
   await search(a, 'oscillator unit');
   await a.keyboard.press('F2');
   await a.locator('#edit-title').fill('Bench oscillator');
@@ -1293,23 +1309,96 @@ test('the index is saved to a chosen file, and another PC opens it instead of re
   await expect.poll(() => a.evaluate(() => window.indexData.t)).toBeGreaterThan(saved.t);
   const newer = await a.evaluate(() => window.indexData);
   await b.evaluate((d) => { window.setIndexFile(d); document.dispatchEvent(new Event('visibilitychange')); }, newer);
-  await b.locator('#settings-back').click();
+  await closeSettings(b);
   await search(b, 'oscillator unit');
   await expect(b.locator('#results .top h2')).toHaveText('Bench oscillator');
   await openSettings(b);
 
   await b.locator('#file-stop').click();
-  await expect(b.locator('#file-state')).toContainText('No index file');
+  await expect(b.locator('#file-state')).toContainText('No location chosen');
   expect([...errors, ...errorsB]).toEqual([]);
+});
+
+test('an index file that may not be written yet shows Allow in the bottom bar, and saves once allowed', async ({ browser }) => {
+  const { page: a } = await newPc(browser, null);
+  await a.locator('#pick').click();
+  await a.locator('#setup-save').click();
+  await expect(a.locator('#setup')).toBeHidden();
+  const saved = await a.evaluate(() => window.indexData);
+
+  const { page: b, errors } = await newPc(browser, saved);
+  await b.evaluate(() => {
+    const open = window.showOpenFilePicker;
+    window.showOpenFilePicker = async (o) => {
+      const [f] = await open(o);
+      let allowed = false;
+      f.queryPermission = async ({ mode }) => (mode === 'read' || allowed ? 'granted' : 'prompt');
+      f.requestPermission = async () => { allowed = true; return 'granted'; };
+      return [f];
+    };
+  });
+  await b.locator('#setup-open').click();
+  await b.locator('#pick').click();
+  await expect(b.locator('#setup')).toBeHidden();
+  await expect(b.locator('#file-allow')).toBeVisible();
+  await expect(b.locator('#file-status')).toHaveText("Index file can't be updated");
+  await expect(b.locator('#settings-flag')).toBeHidden();
+  await b.locator('#file-allow').click();
+  await expect(b.locator('#file-allow')).toBeHidden();
+  await expect(b.locator('#file-status')).toContainText('Index synced');
+  await expect.poll(() => b.evaluate(() => window.indexData.t)).toBeGreaterThan(saved.t);
+  expect(errors).toEqual([]);
+});
+
+test('a newer index file saved by another PC is loaded while DeskLamp stays open', async ({ browser }) => {
+  const { page: a } = await newPc(browser, null);
+  await a.locator('#pick').click();
+  await expect(a.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
+  await expect(a.locator('#progress')).toBeEmpty();
+  await a.locator('#setup-save').click();
+  await expect(a.locator('#setup')).toBeHidden();
+  const saved = await a.evaluate(() => window.indexData);
+  const { page: b, errors } = await newPc(browser, saved);
+  // A stand-in for the browser's file watcher: the test reports a change the way the browser would.
+  await b.evaluate(() => {
+    window.FileSystemObserver = class { constructor(cb) { this.cb = cb; } async observe(h) { if (h.kind === 'file') window.fileChanged = () => this.cb([{ type: 'modified' }]); } disconnect() {} };
+  });
+  await b.locator('#setup-open').click();
+  await b.locator('#pick').click();
+  await expect(b.locator('#setup')).toBeHidden();
+  expect(await b.evaluate(() => window.progress.some((p) => p?.includes('Reading documents')))).toBe(false);
+
+  await search(a, 'oscillator unit');
+  await a.keyboard.press('F2');
+  await a.locator('#edit-title').fill('Bench oscillator');
+  await a.locator('#edit button[value="save"]').click();
+  await expect.poll(() => a.evaluate(() => window.indexData.t)).toBeGreaterThan(saved.t);
+  const newer = await a.evaluate(() => window.indexData);
+  await b.evaluate((d) => { window.setIndexFile(d); window.fileChanged(); }, newer);
+  await search(b, 'oscillator unit');
+  await expect(b.locator('#results .top h2')).toHaveText('Bench oscillator', { timeout: 10000 });
+  expect(errors).toEqual([]);
 });
 
 test('a file that is not a DeskLamp index is refused and the index on this PC is kept', async ({ browser }) => {
   const { page, errors } = await newPc(browser, { b64: Buffer.from(gzipSync(Buffer.from('not an index'))).toString('base64'), t: 5 });
   await page.locator('#pick').click();
   await expect(page.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
-  await openSettings(page);
-  await page.locator('#file-open').click();
-  await expect(page.locator('#file-state')).toContainText('could not be loaded');
+  await page.locator('#setup-open').click();
+  await expect(page.locator('#setup-status')).toContainText('could not be loaded');
   await expect(page.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`);
+  expect(errors).toEqual([]);
+});
+
+test('the welcome screen says what went wrong, instead of staying silent', async ({ browser }) => {
+  const { page: a, errors } = await newPc(browser, null);
+  // A folder picker that fails for another reason than a cancel says so.
+  await a.evaluate(() => { window.showDirectoryPicker = async () => { throw new DOMException('blocked', 'SecurityError'); }; });
+  await a.locator('#pick').click();
+  await expect(a.locator('#setup-status')).toContainText('That did not work (SecurityError)');
+  // A cancelled picker stays quiet.
+  await a.evaluate(() => { window.showDirectoryPicker = async () => { throw new DOMException('cancelled', 'AbortError'); }; });
+  await a.locator('#pick').click();
+  await expect(a.locator('#setup-status')).toContainText('SecurityError');
   expect(errors).toEqual([]);
 });
