@@ -195,6 +195,7 @@ async function preview() {
     if (pv?.path !== m.path) {
       pv?.task.destroy();
       pv = null;
+      await loadPdf();
       pvWorker ??= newPdfWorker();
       const file = await (e ? e.file() : fileOf(m, false));
       if (!file) throw new Error('document not found');

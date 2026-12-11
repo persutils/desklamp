@@ -13,6 +13,7 @@ async function readAll(todo, g) {
   let next = 0;
   let saved = performance.now();
   showStatus();
+  await loadPdf();
   await Promise.all(Array.from({ length: readers }, async () => {
     const w = newPdfWorker();
     while (next < todo.length && g === gen) {
