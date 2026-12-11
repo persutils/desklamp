@@ -1344,8 +1344,9 @@ function fakeIndexFile(seed) {
       };
     },
   };
-  window.showSaveFilePicker = async () => file;
-  window.showOpenFilePicker = async () => [file];
+  window.pickerOptions = [];
+  window.showSaveFilePicker = async (o) => { window.pickerOptions.push(o); return file; };
+  window.showOpenFilePicker = async (o) => { window.pickerOptions.push(o); return [file]; };
 }
 
 /** Opens a new PC's page with the index file stand-in. @param {import('@playwright/test').Browser} browser @param {any} seed */
@@ -1382,6 +1383,12 @@ test('the index is saved to a chosen file, and another PC opens it instead of re
   await b.locator('#setup-open').click();
   await expect(b.locator('#setup-file-text')).toContainText(`Loaded ${READABLE + extraDocuments} documents`);
   await expect(b.locator('#setup-open')).toBeHidden();
+  // Both pickers filter on the index extension only, and the suggested name has it, so a saved file shows by default.
+  for (const o of [...(await a.evaluate(() => window.pickerOptions)), ...(await b.evaluate(() => window.pickerOptions))]) {
+    expect(o.types).toEqual([{ description: 'DeskLamp index', accept: { 'application/x-desklamp-index': ['.dlx'] } }]);
+    expect(o.excludeAcceptAllOption ?? false).toBe(false);
+    if (o.suggestedName) expect(o.suggestedName).toMatch(/\.dlx$/);
+  }
   await b.locator('#pick').click();
   await expect(b.locator('#setup')).toBeHidden();
   await expect(b.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`);

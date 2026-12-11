@@ -6,7 +6,9 @@
 /** The file as this PC last saved or loaded it: modified time, size, and whether this PC saved it. */
 let fileState = { at: 0, size: 0, mine: false };
 let fileProblem = '';
-const INDEX_TYPES = [{ description: 'DeskLamp index', accept: { 'application/octet-stream': ['.dlx'] } }];
+// A type of its own, so the Windows picker filters on the extension alone: application/octet-stream is a catch-all
+// type that Windows maps to its own list of extensions, which hid saved index files under the default filter.
+const INDEX_TYPES = [{ description: 'DeskLamp index', accept: { 'application/x-desklamp-index': ['.dlx'] } }];
 const canUseFiles = 'showOpenFilePicker' in window && 'showSaveFilePicker' in window;
 
 /** @param {string} problem shown in Settings until the next save or load works */
