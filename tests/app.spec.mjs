@@ -1197,41 +1197,6 @@ test('first run explains when the browser cannot choose folders', async ({ page 
   await expect(page.locator('#pick-unsupported')).toContainText('Microsoft Edge or Google Chrome');
 });
 
-test('part numbers and groups are found from headings, with names, and filter results', async ({ page }) => {
-  await ready(page);
-  // Detection of part-number-like tokens and their names.
-  const found = await page.evaluate(() => ({
-    parts: partsIn('Clip ZP-6630 qty 1 on 2026-03-15, section 9.8.7, page 10-20, plain 1500 rpm, DOC-12-MA-0034').join(' '),
-    rows: partRows('Screwdriver\nTL-2201\nMeasuring tape  TL-2202  1\nDrive belt ZP-5520 2').map((r) => `${r.name}|${r.number}`),
-    flags: Array.from(pageFlags(['2 Tools\nTL-2201', 'Tape TL-2202', '3 Other\nZP-1111'], [{ words: ['tools'] }])),
-  }));
-  expect(found.parts).toBe('ZP-6630 DOC-12-MA-0034');
-  expect(found.rows).toEqual(['Screwdriver|TL-2201', 'Measuring tape|TL-2202', 'Drive belt|ZP-5520']);
-  expect(found.flags).toEqual([129, 129, 128]);
-  // Set the groups in Settings.
-  await openSettings(page);
-  await page.locator('#groups-text').fill('Parts: spare parts\nEquipment: tools');
-  await page.locator('#groups-save').click();
-  await expect(page.locator('#groups-note')).toContainText('Saved 2 groups');
-  await page.locator('#settings-back').click();
-  await search(page, 'zephyr group:parts');
-  await expect(page.locator('#filters .chip')).toHaveText(/Group.*parts/);
-  await expect(page.locator('#parts')).toBeVisible();
-  const rows = await page.locator('#parts li').evaluateAll((l) => l.map((x) => x.querySelector('span')?.textContent + '|' + x.querySelector('.num')?.textContent));
-  expect(rows).toEqual(expect.arrayContaining(['Zephyr filter cartridge|ZP-4410-02', 'Zephyr drive belt|ZP-5520', 'Zephyr clip kit|ZP-6630']));
-  expect(rows.some((r) => r.includes('TL-22'))).toBe(false);
-  // Pages: spare parts page 3 and page 4 before the next numbered heading (the seal kit line); not the upkeep line.
-  expect((await page.locator('#results .opt:not(.more) .p').allInnerTexts()).sort()).toEqual(['p. 3', 'p. 4']);
-  await search(page, 'group:equipment');
-  expect(await page.locator('#parts .num').allInnerTexts()).toEqual(['TL-2201', 'TL-2202']);
-  await search(page, 'zephyr has:part');
-  await expect(page.locator('#results .opt:not(.more)')).toHaveCount(3);
-  await search(page, 'group:nothing');
-  await expect(page.locator('#results .opt')).toHaveCount(0);
-  await page.locator('#q').fill('group:');
-  await expect(page.locator('#filter-pop')).toContainText('Equipment');
-});
-
 test('placeholder shapes clear once content is shown and stop animating with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = await ready(page);
@@ -1383,13 +1348,19 @@ test('the index is saved to a chosen file, and another PC opens it instead of re
   await expect(b.locator('#file-state')).toContainText('by another PC');
   await expect(b.locator('#folders-list li')).toHaveCount(1);
 
-  // Groups saved on one PC reach the other when it comes back to DeskLamp.
-  await a.locator('#groups-text').fill('Parts: spare parts');
-  await a.locator('#groups-save').click();
+  // A correction saved on one PC reaches the other when it comes back to DeskLamp.
+  await a.locator('#settings-back').click();
+  await search(a, 'oscillator unit');
+  await a.keyboard.press('F2');
+  await a.locator('#edit-title').fill('Bench oscillator');
+  await a.locator('#edit button[value="save"]').click();
   await expect.poll(() => a.evaluate(() => window.indexData.t)).toBeGreaterThan(saved.t);
   const newer = await a.evaluate(() => window.indexData);
   await b.evaluate((d) => { window.setIndexFile(d); document.dispatchEvent(new Event('visibilitychange')); }, newer);
-  await expect(b.locator('#groups-text')).toHaveValue('Parts: spare parts');
+  await b.locator('#settings-back').click();
+  await search(b, 'oscillator unit');
+  await expect(b.locator('#results .top h2')).toHaveText('Bench oscillator');
+  await openSettings(b);
 
   await b.locator('#file-stop').click();
   await expect(b.locator('#file-state')).toContainText('No index file');

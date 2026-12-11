@@ -9,7 +9,7 @@
 /** What a check found. @typedef {{at: number, added: number, changed: number, removed: number}} Check */
 /** @typedef {{id: number, tier: number, terms: string[]}} Hit */
 /** @typedef {FileSystemDirectoryHandle & {queryPermission(o: object): Promise<string>, requestPermission(o: object): Promise<string>}} Folder */
-/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, matched?: number[], parts?: {name: string, number: string, id: number}[]}} Results */
+/** @typedef {{hits: Hit[], snippets: Record<number, {h: string, hm: number[][], t: string, m: number[][]}>, pq: Query, total: number, matched?: number[]}} Results */
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 
@@ -43,8 +43,6 @@ let indexFormat = 0; // version of the saved index layout
  * @type {{fixes: Record<string, {title?: string, rev?: string, type?: string}>, typeNames: Record<string, string>, sources?: string[], exclude?: Record<string, string[]>, merged?: Record<string, string[]>}}
  */
 let settings = { fixes: {}, typeNames: {} };
-/** Groups of pages set in Settings (kept on this PC): name and the heading words that start the group. @type {{name: string, words: string[]}[]} */
-let groupDefs = [];
 const fixOf = (/** @type {Doc} */ m) => settings.fixes[m.path] || {};
 /** A document's friendly name: your name for it, else the heading on its first page, else its file name. */
 const display = (/** @type {Doc} */ m) => fixOf(m).title || m.title || m.name.replace(/\.pdf$/i, '');

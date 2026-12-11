@@ -62,21 +62,11 @@ async function renderSettings() {
     ['Version', $('version').textContent],
     ['Index format', String(indexFormat)],
   ]);
-  if (document.activeElement !== $('groups-text')) $('groups-text').value = groupDefs.map((g) => `${g.name}: ${g.words.join(', ')}`).join('\n');
   await showIndexFile();
   await showFolders();
 }
 // Catch up with changes held back while the person was working in the folder list.
 $('folders-list').addEventListener('focusout', () => setTimeout(() => { if (foldersStale && !folderListBusy()) showFolders(); }, 0));
-
-$('groups-save').onclick = async () => {
-  groupDefs = parseGroups($('groups-text').value);
-  flagged.clear();
-  await call('setGroups', { groups: groupDefs });
-  pushIndex();
-  $('groups-note').textContent = groupDefs.length ? `Saved ${groupDefs.length} group${groupDefs.length === 1 ? '' : 's'}. Pages are sorted into them when you next use a group filter.` : 'No groups. Groups are off.';
-  runSearch();
-};
 
 /** Shows or hides the settings page. @param {boolean} on */
 function showSettings(on) {

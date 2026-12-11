@@ -29,8 +29,6 @@ async function pullIndex(always = false) {
   if (!got) { fileTrouble('This file could not be loaded. It may not be a DeskLamp index, or it was saved by a different version.'); return false; }
   trail('index file loaded');
   settings = got.settings;
-  groupDefs = got.groups;
-  flagged.clear();
   documents.clear();
   byId.clear();
   nextId = 1;

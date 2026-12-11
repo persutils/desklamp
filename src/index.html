@@ -45,7 +45,6 @@
     <div id="boot"><p class="sr" role="status">Loading the index…</p><div class="boot-sk" aria-hidden="true"><div class="group"><i class="sk lg w60"></i><i class="sk w30"></i><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div></div><div class="group"><i class="sk lg w60"></i><i class="sk w30"></i><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div></div><div class="group"><i class="sk lg w60"></i><i class="sk w30"></i><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div><div class="skrow"><i class="sk"></i><div><i class="sk"></i><i class="sk w80"></i></div></div></div></div></div>
     <div id="start" hidden></div>
     <div id="filters" aria-label="Search filters"></div>
-    <div id="parts" role="region" aria-label="Part numbers" hidden></div>
     <div id="sortbar" hidden><label>Sort by <select id="sort"><option value="best">Best match</option><option value="newest">Newest</option><option value="name">Name</option></select></label></div>
     <div id="types" role="toolbar" aria-label="Document types"></div>
     <div id="results-sk" aria-hidden="true" hidden></div>
@@ -100,20 +99,13 @@
     </section>
     <section aria-labelledby="s-file" id="file-section">
       <h2 id="s-file">Index file</h2>
-      <p class="hint">DeskLamp keeps your index, corrections and groups in one file, kept up to date as it changes. Save it anywhere your other PCs can reach, then open it there.</p>
+      <p class="hint">DeskLamp keeps your index and corrections in one file, kept up to date as it changes. Save it anywhere your other PCs can reach, then open it there.</p>
       <p id="file-state" role="status"></p>
       <div class="row">
         <button type="button" id="file-open">Open index file</button>
         <button type="button" id="file-save">Save index as…</button>
         <button type="button" id="file-stop" hidden>Stop using this file</button>
       </div>
-    </section>
-    <section aria-labelledby="s-groups">
-      <h2 id="s-groups">Groups</h2>
-      <p class="hint">Groups let you search only inside certain kinds of content, such as a parts list. One group per line: a name, a colon, then the headings that start it, separated by commas. A group runs from its heading to the next numbered heading. Use it as <code>group:Parts</code>; <code>has:part</code> finds pages with a part number. Saved with your index.</p>
-      <label for="groups-text">Groups</label>
-      <textarea id="groups-text" rows="4" spellcheck="false" placeholder="Parts: parts list, spare parts&#10;Equipment: tools, special tools&#10;Materials: consumables, materials"></textarea>
-      <div class="row"><button id="groups-save">Save groups</button> <span id="groups-note" class="hint" role="status"></span></div>
     </section>
     <section aria-labelledby="s-search">
       <h2 id="s-search">Search health</h2>
