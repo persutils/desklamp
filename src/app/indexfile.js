@@ -13,11 +13,11 @@ const canUseFiles = 'showOpenFilePicker' in window && 'showSaveFilePicker' in wi
 
 /** Says on the welcome screen what DeskLamp is doing, or what went wrong. @param {string} text */
 const setupStatus = (text) => { $('setup-status').textContent = text; };
-/** @param {string} problem shown in Settings, and on the welcome screen, until the next save or load works */
-const fileTrouble = (problem) => { fileProblem = problem; setupStatus(problem); trail('index file problem'); scheduleSettings(); };
+/** @param {string} problem shown in Details, and on the welcome screen, until the next save or load works */
+const fileTrouble = (problem) => { fileProblem = problem; setupStatus(problem); trail('index file problem'); showFileBar(); scheduleSettings(); };
 /** A short reason for an error, without any file contents. @param {any} err */
 const errName = (err) => String(err?.name && err.name !== 'Error' ? err.name : err?.message || 'unknown error').slice(0, 80);
-const keepFileState = (/** @type {typeof fileState} */ s) => { fileState = s; fileProblem = ''; return kvPut('indexFileState', s); };
+const keepFileState = (/** @type {typeof fileState} */ s) => { fileState = s; fileProblem = ''; showFileBar(); return kvPut('indexFileState', s); };
 
 /**
  * Loads the index file when another PC saved it since this PC last saved or loaded it.
@@ -126,12 +126,19 @@ function showSetup() {
   if (dir && (indexFile || !canUseFiles)) $('setup').hidden = true;
 }
 
-/** Shows the bar under the search box while the index file is chosen but DeskLamp may not write to it. */
+/** Shows the index file's sync state in the bottom bar, with Allow while DeskLamp may not write to it. */
 async function showFileBar() {
-  const waiting = !!indexFile && !(await granted(/** @type {any} */ (indexFile), 'readwrite'));
-  if (waiting) $('file-bar-text').textContent = `DeskLamp can't update your index file "${indexFile?.name}". Allow it, so your other PCs get your changes.`;
-  $('file-bar').hidden = !waiting;
+  const f = indexFile;
+  const waiting = !!f && !(await granted(/** @type {any} */ (f), 'readwrite'));
+  const s = $('file-status');
+  s.hidden = !f;
+  s.classList.toggle('warn', waiting || !!fileProblem);
+  s.textContent = !f ? '' : fileProblem ? 'Index file problem' : waiting ? "Index file can't be updated" : fileState.at ? `Index synced ${fmtWhen(fileState.at)}` : 'Index file not saved yet';
+  s.title = f ? `${f.name}: ${fileProblem || (waiting ? 'allow DeskLamp to update it, so your other PCs get your changes' : 'kept up to date')}` : '';
+  $('file-allow').hidden = !waiting;
+  $('file-allow').setAttribute('aria-label', `Allow DeskLamp to update the index file ${f?.name || ''}`);
 }
+$('file-status').onclick = () => showSettings(true).then(() => $('s-file').scrollIntoView({ block: 'nearest' }));
 $('file-allow').onclick = async () => {
   const f = indexFile;
   if (!f) return;
@@ -174,7 +181,7 @@ async function picked(step, say) {
   try { await step(); } catch (err) {
     if (/** @type {any} */ (err)?.name === 'AbortError') return;
     noteConsole('picker', errName(err));
-    say(`That did not work (${errName(err)}). Try again, or copy the technical details in Settings under Troubleshooting.`);
+    say(`That did not work (${errName(err)}). Try again, or copy the technical details (Details, under Technical details).`);
   }
 }
 const openIndexFile = () => picked(async () => { const [h] = await /** @type {any} */ (window).showOpenFilePicker({ id: 'index', types: INDEX_TYPES }); await useIndexFile(h, true); }, fileTrouble);
@@ -191,12 +198,12 @@ async function stopIndexFile() {
   scheduleSettings();
 }
 
-/** Fills the Index file section of Settings. */
+/** Fills the Index location section of Details. */
 async function showIndexFile() {
   const f = indexFile;
   const allowed = f ? await granted(/** @type {any} */ (f), 'readwrite') : false;
   const s = fileState;
-  const status = fileProblem || (!allowed ? 'Allow DeskLamp to update it (bar under the search box)' : s.at ? 'Up to date' : 'Not saved yet');
+  const status = fileProblem || (!allowed ? 'Not allowed to save yet. Press Allow in the bottom bar.' : s.at ? 'Up to date' : 'Not saved yet');
   const saved = s.at ? `saved ${fmtWhen(s.at)} by ${s.mine ? 'this PC' : 'another PC'} · ${fmtSize(s.size)}` : '';
   const name = document.createElement('b');
   name.textContent = f?.name || '';

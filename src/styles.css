@@ -28,7 +28,7 @@
   color: var(--fg1);
 }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; }
+body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr auto auto; }
 button, input { font: inherit; color: inherit; }
 button {
   min-height: 32px; padding: 0 12px; background: var(--bg1); border: 1px solid var(--stroke1); border-radius: var(--r-md);
@@ -59,7 +59,6 @@ main { display: grid; grid-template-columns: minmax(320px, 44%) 1fr; gap: 16px; 
 #setup .card + .card { margin-top: 16px; }
 #setup-status, #setup-hint { margin: 16px 0 0; }
 #setup-folder-done b { color: var(--fg1); }
-#file-bar button { margin-left: 8px; }
 #setup-status:empty { display: none; }
 #setup .card h2 { font: 600 16px/22px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; margin: 0 0 4px; }
 #setup .card p { color: var(--fg3); margin: 0 0 16px; }
@@ -152,17 +151,18 @@ footer button:hover { background: var(--subtle-hover); }
 #folders-list li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 #folders-list .hint { display: block; }
 #folders-list li > div:nth-child(2) { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-#banner, #file-bar { margin: 8px 0 0; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--stroke2); border-left: 4px solid var(--brand-fg); border-radius: var(--r-md); color: var(--fg1); box-shadow: var(--shadow2); }
+#banner { margin: 8px 0 0; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--stroke2); border-left: 4px solid var(--brand-fg); border-radius: var(--r-md); color: var(--fg1); box-shadow: var(--shadow2); }
 
 #settings-open { font-size: 14px; }
 #settings-open.attn { color: var(--brand-fg); font-weight: 600; }
-body[data-view="settings"] > header, body[data-view="settings"] > main, body[data-view="settings"] > footer { display: none; }
-#settings { grid-row: 1 / 4; overflow: auto; min-height: 0; background: var(--bg3); }
-.settings-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: var(--bg1); border-bottom: 1px solid var(--stroke2); }
-.settings-bar h1 { font: 600 20px/28px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0; }
-.settings-bar h1:focus { outline: none; }
-.settings-body { max-width: 960px; margin: 0 auto; padding: 16px 24px 48px; display: grid; gap: 16px; }
-.settings-body > section { background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); padding: 16px 20px; }
+/* The Details panel opens under the bottom bar, like a desktop app's status bar and panel. */
+#settings { grid-row: 4; height: min(45vh, 420px); overflow: auto; min-height: 0; background: var(--bg1); border-top: 1px solid var(--stroke2); }
+.settings-body { padding: 12px 16px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; align-items: start; }
+.settings-body > section { min-width: 0; }
+#log { margin: 4px 0 0; font: 12px/18px "Cascadia Mono", Consolas, monospace; color: var(--fg2); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg3); border-radius: var(--r-md); padding: 6px 8px; max-height: 160px; overflow: auto; }
+#file-status.warn { color: var(--fg1); font-weight: 600; }
+footer #file-allow, footer #file-allow:hover { color: var(--on-brand); background: var(--brand); font-weight: 600; }
+footer #file-allow:hover { background: var(--brand-hover); }
 .settings-body h2 { font-size: 16px; line-height: 22px; font-weight: 600; margin: 0 0 8px; }
 .settings-body h3 { font-size: 14px; line-height: 20px; font-weight: 600; margin: 16px 0 4px; }
 .settings-body .hint { color: var(--fg3); font-size: 12px; line-height: 16px; margin: 4px 0 8px; }
@@ -174,7 +174,7 @@ body[data-view="settings"] > header, body[data-view="settings"] > main, body[dat
 #problems-list { max-height: 320px; overflow-y: auto; }
 #problems-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid var(--stroke2); padding: 6px 0; }
 #problems-list li > span { min-width: 0; }
-@media (forced-colors: active) { .settings-body > section { border: 1px solid CanvasText; } }
+
 
 #folders-list li { flex-wrap: wrap; }
 #folders-list li > .subs { flex: 1 0 100%; }
@@ -283,5 +283,5 @@ header { position: relative; }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; background-image: none; } }
 @media (forced-colors: active) { .sk { forced-color-adjust: none; background: GrayText; opacity: .3; background-image: none; animation: none; } }
 
-/* Moving between search and Settings fades over Fluent's fast duration; the page skips it when less motion is asked for. */
+/* Opening and closing Details fades over Fluent's fast duration; the page skips it when less motion is asked for. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 150ms; animation-timing-function: var(--ease); }

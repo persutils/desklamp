@@ -28,9 +28,9 @@ async function askNext() {
   await showAccess();
 }
 
-/** Shows the Allow button while a folder still needs permission. */
+/** Shows the Allow button while a folder still needs permission. The index file has its own Allow in the bottom bar. */
 async function showAccess() {
-  let waiting = !!indexFile && !(await granted(/** @type {any} */ (indexFile), 'readwrite'));
+  let waiting = false;
   for (const id of sourceIds()) { const d = folders.get(id); if (d && !(await granted(d, 'read'))) waiting = true; }
   await showFileBar();
   $('reconnect').hidden = !waiting;
@@ -300,7 +300,7 @@ async function sync(entries, ids = sourceIds()) {
   if (todo.length > BIG_COUNT || bytes > BIG_BYTES) {
     if (!approved.delete(key)) {
       plan = { kind: 'read', ids, entries, count: todo.length, bytes };
-      setWait('plan', `${todo.length.toLocaleString()} documents are waiting for your go-ahead (Settings).`, null, { bar: false });
+      setWait('plan', `${todo.length.toLocaleString()} documents are waiting for your go-ahead (Details).`, null, { bar: false });
       showFolders(true);
       return found;
     }
@@ -314,7 +314,7 @@ async function sync(entries, ids = sourceIds()) {
 // A first read of more than this waits for a go-ahead, since online-only files are downloaded when read.
 const BIG_COUNT = 2000, BIG_BYTES = 4 * 1073741824;
 /** @type {Set<string>} sources whose next large read is already approved */ const approved = new Set();
-/** A large read waiting for a go-ahead in Settings. @type {null | {kind: 'read', ids: string[], entries: Entry[], count: number, bytes: number}} */
+/** A large read waiting for a go-ahead in Details. @type {null | {kind: 'read', ids: string[], entries: Entry[], count: number, bytes: number}} */
 let plan = null;
 /** Documents per top-level subfolder of each source, from the last look at its folder ("" = files directly inside). @type {Map<string, Map<string, {n: number, newest: number}>>} */
 const listings = new Map();
@@ -333,7 +333,7 @@ function subfolderCounts(entries) {
 /** @param {string} text */
 const sourcesNote = (text) => { $('sources-note').textContent = text; };
 
-/** What the last check found, shown in Settings. @type {Check|null} */
+/** What the last check found, shown in Details. @type {Check|null} */
 let lastCheck = null;
 const fmtWhen = (/** @type {number} */ t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 /** Plain-language summary of the last check. */

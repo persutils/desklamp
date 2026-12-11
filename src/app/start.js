@@ -58,12 +58,12 @@ $('rebuild').onclick = async () => {
   if (!b.dataset.sure) {
     b.dataset.sure = '1';
     b.textContent = 'Read every document again?';
-    b.onblur = () => { delete b.dataset.sure; b.textContent = 'Rebuild from scratch'; };
+    b.onblur = () => { delete b.dataset.sure; b.textContent = 'Rebuild'; };
     return;
   }
   b.onblur = null;
   delete b.dataset.sure;
-  b.textContent = 'Rebuild from scratch';
+  b.textContent = 'Rebuild';
   trail('rebuild');
   const entries = [...files.values()];
   setWait('reset', 'Clearing the index…');

@@ -24,7 +24,6 @@
   <div id="filter-pop" role="group" aria-label="Filters" popover></div>
   <div id="scope-pop" role="dialog" aria-label="Search in" popover></div>
   <p id="banner" role="status" hidden></p>
-  <p id="file-bar" role="status" hidden><span id="file-bar-text"></span> <button type="button" id="file-allow" class="accent">Allow</button></p>
 </header>
 <main>
   <section id="setup" aria-labelledby="setup-h" hidden>
@@ -33,7 +32,7 @@
     <div class="card">
       <h2>1. Add your documents</h2>
       <p id="setup-folder-done" hidden></p>
-      <p id="setup-folder-text">Pick any folder, small or large. DeskLamp reads the documents in the background and shows its progress, and you can search meanwhile. More folders can be added in Settings, under Sources.</p>
+      <p id="setup-folder-text">Pick any folder, small or large. DeskLamp reads the documents in the background and shows its progress, and you can search meanwhile. More folders can be added later under Details, in Sources.</p>
       <button id="pick" class="accent">Choose documents folder</button>
       <p id="pick-unsupported" role="alert" hidden>This browser can't choose folders. Open DeskLamp in Microsoft Edge or Google Chrome.</p>
     </div>
@@ -58,29 +57,27 @@
   </section>
   <section id="preview" aria-label="Page preview">
     <div id="pv-head"></div>
-    <div id="pv-body"><div id="pv-wait" hidden><span class="sr" role="status">Loading the page…</span><div class="sk-page" aria-hidden="true"><i class="sk lg w60"></i><i class="sk"></i><i class="sk"></i><i class="sk w80"></i><i class="sk"></i><i class="sk w50"></i><i class="sk block"></i><i class="sk"></i><i class="sk"></i><i class="sk w80"></i><i class="sk w30"></i></div></div><canvas id="pv-canvas" hidden></canvas><canvas id="pv-marks" hidden></canvas></div>
+    <div id="pv-body" tabindex="0" role="region" aria-label="Page preview"><div id="pv-wait" hidden><span class="sr" role="status">Loading the page…</span><div class="sk-page" aria-hidden="true"><i class="sk lg w60"></i><i class="sk"></i><i class="sk"></i><i class="sk w80"></i><i class="sk"></i><i class="sk w50"></i><i class="sk block"></i><i class="sk"></i><i class="sk"></i><i class="sk w80"></i><i class="sk w30"></i></div></div><canvas id="pv-canvas" hidden></canvas><canvas id="pv-marks" hidden></canvas></div>
   </section>
 </main>
 <footer>
   <span id="count" role="status" aria-live="polite"></span>
   <span id="wait" hidden><span id="progress"></span><span id="bar" class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></span></span>
   <span id="wait-live" class="sr" role="status" aria-live="polite"></span>
+  <button type="button" id="file-status" hidden aria-controls="settings"></button>
+  <button type="button" id="file-allow" class="accent" hidden>Allow</button>
   <span class="grow"></span>
-  <button id="settings-open" aria-keyshortcuts="Control+Comma" title="Settings (Ctrl+,)">Settings<span id="settings-flag" hidden> · folder access needed</span></button>
+  <button id="settings-open" aria-expanded="false" aria-controls="settings" aria-keyshortcuts="Control+Comma" title="Details (Ctrl+,)">Details<span id="settings-flag" hidden> · folder access needed</span> <span aria-hidden="true" id="settings-arrow">▴</span></button>
 </footer>
-<section id="settings" aria-labelledby="settings-h" hidden>
-  <div class="settings-bar">
-    <button id="settings-back" title="Back to search (Esc)">&larr; Back to search</button>
-    <h1 id="settings-h" tabindex="-1">Settings</h1>
-  </div>
+<section id="settings" aria-label="Details" hidden>
   <div class="settings-body">
     <section aria-labelledby="s-lib">
       <h2 id="s-lib">Library</h2>
       <div id="settings-waits"></div>
       <p id="reading-note" class="hint" role="status"></p>
       <div class="row">
-        <button id="reindex">Reindex new and changed documents</button>
-        <button id="rebuild">Rebuild from scratch</button>
+        <button id="reindex" title="Read new and changed documents">Reindex</button>
+        <button id="rebuild" title="Read every document again">Rebuild</button>
       </div>
       <details id="problems">
         <summary id="s-prob">Documents with problems (<span id="problems-count">0</span>)</summary>
@@ -111,13 +108,11 @@
       </div>
     </section>
     <section aria-labelledby="s-help">
-      <h2 id="s-help">Troubleshooting</h2>
+      <h2 id="s-help">Technical details</h2>
       <p class="hint">Version <span id="version">/*VERSION*/</span></p>
-      <details>
-        <summary>Technical details</summary>
-        <p class="hint">Copies the browser, timings, recent errors and folder status for troubleshooting. Document text, file names and search words are not included.</p>
-        <div class="row"><button id="copy-details">Copy details</button> <span id="copy-note" role="status"></span></div>
-      </details>
+      <pre id="log" tabindex="0" aria-label="Recent steps and errors"></pre>
+      <p class="hint">Copy details copies the browser, timings, recent errors and folder status. Document text, file names and search words are not included.</p>
+      <div class="row"><button id="copy-details">Copy details</button> <span id="copy-note" role="status"></span></div>
     </section>
   </div>
 </section>

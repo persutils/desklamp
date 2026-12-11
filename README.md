@@ -9,7 +9,7 @@ Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part
 - [Features](#features)
 - [Search syntax](#search-syntax)
 - [Keyboard shortcuts](#keyboard-shortcuts)
-- [Settings](#settings)
+- [Bottom bar and Details](#bottom-bar-and-details)
 - [How the parts connect](#how-the-parts-connect)
 - [Data and storage](#data-and-storage)
 - [Privacy and offline use](#privacy-and-offline-use)
@@ -51,20 +51,22 @@ Think of it as Spotlight for one folder of PDFs: type a word, a phrase or a part
 - The first read of a folder builds the index in the background. Later checks read only new or changed documents and drop deleted ones. Where the browser supports it, folders are watched and re-checked automatically a moment after files change.
 - Reindex re-reads new or changed files. Rebuild forgets everything first.
 - A first read of a very large folder waits for a go-ahead.
-- Settings shows how many files the last check found added, changed or removed.
+- Details shows how many files the last check found added, changed or removed.
 - Documents that could not be read are listed as problems.
 
-### Index file
+### Index location
 
-- The index and your corrections to document details can be kept in one file of your choice (Settings, Index file, Save index as). Each change to the index saves the file again; while documents are being read, it is saved at most every 10 minutes.
-- Another PC opens the same file (Open existing index on the welcome screen, or Open index file in Settings) and is ready to search in seconds, instead of reading every document. Choosing the documents folder afterwards reads only documents that differ from the file.
-- When DeskLamp starts or comes back into view, it loads the file if another PC saved it since. Before saving, a PC loads any newer copy first, so the newest save wins.
+- The welcome screen has two steps: add your documents, then choose where to keep the index, or open an existing index file. Where the browser cannot choose files, the second step is left out.
+- Once a location is chosen, the index and your corrections to document details are saved there automatically: after each check that finds changes, after source or title changes, and at most every 10 minutes while documents are being read.
+- Another PC opens the same file (Open existing index on the welcome screen, or in Details under Index location) and is ready to search in seconds, instead of reading every document. Choosing the documents folder afterwards reads only documents that differ from the file.
+- The file stays in sync: DeskLamp loads it when it starts, when it comes back into view, and, where the browser can watch files, a moment after another PC saves it. Before saving, a PC loads any newer copy first, so the newest save wins.
+- When the browser has not yet allowed DeskLamp to write the file, the bottom bar shows Allow. No file picker covers the browser's question.
 - Stop using this file leaves the file as it is and keeps the index on this PC only.
 - The welcome screen says what it is doing while a folder or index file is opened, and why when it cannot use one.
 
 ### Progress and waiting
 
-- Anything slow shows a line of text and a progress bar in the footer, with a larger copy in Settings. A bar fills when the amount is known and slides when it is not.
+- Anything slow shows a line of text and a progress bar in the bottom bar, with a larger copy in Details. A bar fills when the amount is known and slides when it is not.
 - Loading areas show placeholder shapes instead of blank space.
 
 ### Look and accessibility
@@ -94,7 +96,7 @@ Filters can be used alone, with no search words, to list the matching documents 
 | Keys | Action |
 | --- | --- |
 | Ctrl+K | Focus the search box |
-| Ctrl+, | Open or close Settings |
+| Ctrl+, | Open or close Details |
 | Up / Down | Move through results |
 | Enter | Open the selected result |
 | Esc | Clear the search, or close a panel |
@@ -102,12 +104,14 @@ Filters can be used alone, with no search words, to list the matching documents 
 | F2 | Edit the selected document's details |
 | Ctrl+C | Copy the selected result's location (with nothing selected in the box) |
 
-## Settings
+## Bottom bar and Details
+
+The bottom bar shows the document count, progress of anything slow, folder access, the index file's sync state (with Allow when it may not be written yet), and a Details button. Details slides a panel up under the results, so search stays in view:
 
 - **Library**: what the last check found, Reindex and Rebuild, and documents with problems.
 - **Sources**: the folders being searched, their subfolders, and what each needs on this PC.
-- **Index file**: the file the index is kept in, when it was last saved and by which PC, and buttons to open another file, save as a new one, or stop using it.
-- **Troubleshooting**: the version, and a support report to copy (counts, states and timings only; no document text, file names or search words).
+- **Index location**: the file the index is kept in, when it was last saved and by which PC, and buttons to open another file, choose a new location, or stop using it.
+- **Technical details**: the version, a live log of recent steps and errors, and Copy details (counts, states and timings only; no document text, file names or search words).
 
 ## How the parts connect
 
@@ -134,10 +138,10 @@ The app is plain JavaScript with no bundler. At build time the files are joined 
 | `src/app/results.js` | Search, result list, sorting, editing a document's details, preview |
 | `src/app/recents.js` | Recent searches and documents, start screen |
 | `src/app/scope.js` | Search scope, preview page and match stepping, highlights |
-| `src/app/sources.js` | The sources list in Settings, subfolder choices, and the go-ahead for a large first read |
+| `src/app/sources.js` | The sources list in Details, subfolder choices, and the go-ahead for a large first read |
 | `src/app/progress.js` | Waiting and progress bars, status line, support report |
-| `src/app/indexfile.js` | Saving the index to a chosen file and loading it, including newer copies saved by another PC |
-| `src/app/settings.js` | The Settings page and its shortcuts |
+| `src/app/indexfile.js` | The index location: saving the index to a chosen file, loading newer copies saved by another PC, watching the file, and its Allow in the bottom bar |
+| `src/app/settings.js` | The Details panel and its shortcuts |
 | `src/app/start.js` | Event wiring and startup, including install-related launch handling |
 | `src/search.js` | Text cleaning, tokens, queries, snippets (shared by page and worker) |
 | `src/worker.js` | Index worker: builds and queries the search index off the main thread |
@@ -156,7 +160,7 @@ Everything is stored in this browser on this PC, and optionally also in an index
 - The remembered folder links, so folders do not need to be picked again where the browser allows it.
 - Settings such as sort order, recent searches and recently opened documents.
 
-Nothing is written into the document folders. The only file DeskLamp writes is the index file, and only once you choose one. It holds the index, page text, document details, corrections and open counts in one compressed file; folder links stay on each PC. Reset in Settings clears all of it. When an update changes what is indexed, older saved indexes are rebuilt automatically.
+Nothing is written into the document folders. The only file DeskLamp writes is the index file, and only once you choose one. It holds the index, page text, document details, corrections and open counts in one compressed file; folder links stay on each PC. Rebuild in Details clears all of it and reads everything again. When an update changes what is indexed, older saved indexes are rebuilt automatically.
 
 ## Privacy and offline use
 
@@ -169,7 +173,7 @@ Nothing is written into the document folders. The only file DeskLamp writes is t
 
 DeskLamp is hosted on GitHub Pages and can be used in a plain Edge tab or installed as an Edge app (the install option in the address bar or the browser menu). Installing adds a window of its own, a taskbar shortcut with "New search", an "Open with DeskLamp" entry for PDF files, and longer-lived folder access.
 
-Updates arrive by themselves: the service worker checks the server on every visit, so a new version shows the next time the app opens or reloads. Version and date are shown in Settings, under Troubleshooting. After an update that changes what is indexed, the first open rebuilds the index.
+Updates arrive by themselves: the service worker checks the server on every visit, so a new version shows the next time the app opens or reloads. Version and date are shown in Details, under Technical details. After an update that changes what is indexed, the first open rebuilds the index.
 
 The page also works opened directly from a file. A built `DeskLamp.html` is produced by every build.
 
