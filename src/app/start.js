@@ -89,9 +89,10 @@ if (!('showDirectoryPicker' in window)) {
   for (const id of ['pick', 'add-folder']) $(id).hidden = true;
   $('pick-unsupported').hidden = false;
 }
-if (!canUseFiles) $('setup-file').hidden = $('file-section').hidden = true;
+if (!canUseFiles) $('setup-file').hidden = $('setup-hint').hidden = $('file-section').hidden = true;
 indexFile = (await kvGet('indexFile')) || null;
 fileState = (await kvGet('indexFileState')) || fileState;
+watchIndexFile();
 if (!folders.size && !documents.size && !files.size) $('setup').hidden = false;
 await showFolders(true);
 await showAccess();

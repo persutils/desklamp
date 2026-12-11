@@ -38,6 +38,12 @@ test.beforeAll(() => {
 });
 test.afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+/** Without index file pickers the welcome screen closes once a documents folder is chosen; index file tests add their own. */
+function noIndexFile() {
+  for (const k of ['showOpenFilePicker', 'showSaveFilePicker']) { delete Object.getPrototypeOf(window)[k]; delete window[k]; }
+}
+test.beforeEach(({ context }) => context.addInitScript(noIndexFile));
+
 /** Reads a folder from disk as nested base64 files, for the stand-in folder picker. @param {string} folder @returns {any} */
 function readTree(folder) {
   const out = { name: basename(folder), files: {}, dirs: {} };
@@ -648,6 +654,7 @@ test('several documents folders are searched together and can be removed', async
   ];
   const open = async (list) => {
     const page = await (await browser.newContext()).newPage();
+    await page.addInitScript(noIndexFile);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(fakeDocumentFolders, list);
@@ -900,6 +907,7 @@ test('Reindex reads only new or changed documents per folder, and Rebuild reads 
   const lamp = makePdf([['Lamp shade sequence', 'Turn in a star pattern']], 'Lamp Guide').toString('base64');
   const label = makePdf([['Label replacement kit', 'Use the orange marker']], 'Label Guide').toString('base64');
   const page = await (await browser.newContext()).newPage();
+  await page.addInitScript(noIndexFile);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript((initial) => {
@@ -1249,14 +1257,18 @@ async function newPc(browser, seed) {
   return { page, errors };
 }
 
-test('the index is saved to a chosen file, and another PC opens it instead of reading every document', async ({ browser }) => {
+test('the welcome screen asks where to keep the index, and another PC opens it instead of reading every document', async ({ browser }) => {
   const { page: a, errors } = await newPc(browser, null);
+  await expect(a.locator('#setup-hint')).toContainText('behind the picker window');
   await a.locator('#pick').click();
+  // Step 1 done: reading starts, and the welcome screen waits for step 2.
+  await expect(a.locator('#setup-folder-done')).toContainText('✓ Documents');
   await expect(a.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
+  await expect(a.locator('#setup')).toBeVisible();
+  await a.locator('#setup-save').click();
+  await expect(a.locator('#setup')).toBeHidden();
   await openSettings(a);
-  await expect(a.locator('#file-state')).toContainText('No index file');
-  await expect(a.locator('#file-stop')).toBeHidden();
-  await a.locator('#file-save').click();
+  await expect(a.locator('#s-file')).toHaveText('Index location');
   await expect(a.locator('#file-state')).toContainText('DeskLamp index.dlx · Up to date · saved');
   await expect(a.locator('#file-state')).toContainText('by this PC');
   await expect(a.locator('#file-open')).toHaveText('Open another index file');
@@ -1264,10 +1276,8 @@ test('the index is saved to a chosen file, and another PC opens it instead of re
   expect(saved.b64.length).toBeGreaterThan(1000);
 
   const { page: b, errors: errorsB } = await newPc(browser, saved);
-  await expect(b.locator('#setup-file')).toBeVisible();
   await b.locator('#setup-open').click();
-  await expect(b.locator('#setup-file-text')).toContainText(`Loaded ${READABLE + extraDocuments} documents`);
-  await expect(b.locator('#setup-open')).toBeHidden();
+  await expect(b.locator('#setup-file-text')).toContainText(`${READABLE + extraDocuments} documents loaded`);
   // Both pickers filter on the index extension only, and the suggested name has it, so a saved file shows by default.
   for (const o of [...(await a.evaluate(() => window.pickerOptions)), ...(await b.evaluate(() => window.pickerOptions))]) {
     expect(o.types).toEqual([{ description: 'DeskLamp index', accept: { 'application/x-desklamp-index': ['.dlx'] } }]);
@@ -1280,6 +1290,7 @@ test('the index is saved to a chosen file, and another PC opens it instead of re
   await search(b, 'oscillator unit');
   expect(await topHit(b)).toBe('Oscillator Unit OU-200.pdf p1');
   expect(await b.evaluate(() => window.progress.some((p) => p?.includes('Reading documents')))).toBe(false);
+  await expect(b.locator('#file-bar')).toBeHidden();
   await openSettings(b);
   await expect(b.locator('#file-state')).toContainText('by another PC');
   await expect(b.locator('#folders-list li')).toHaveCount(1);
@@ -1299,28 +1310,81 @@ test('the index is saved to a chosen file, and another PC opens it instead of re
   await openSettings(b);
 
   await b.locator('#file-stop').click();
-  await expect(b.locator('#file-state')).toContainText('No index file');
+  await expect(b.locator('#file-state')).toContainText('No location chosen');
   expect([...errors, ...errorsB]).toEqual([]);
+});
+
+test('an index file that may not be written yet shows an Allow bar, and saves once allowed', async ({ browser }) => {
+  const { page: a } = await newPc(browser, null);
+  await a.locator('#pick').click();
+  await a.locator('#setup-save').click();
+  await expect(a.locator('#setup')).toBeHidden();
+  const saved = await a.evaluate(() => window.indexData);
+
+  const { page: b, errors } = await newPc(browser, saved);
+  await b.evaluate(() => {
+    const open = window.showOpenFilePicker;
+    window.showOpenFilePicker = async (o) => {
+      const [f] = await open(o);
+      let allowed = false;
+      f.queryPermission = async ({ mode }) => (mode === 'read' || allowed ? 'granted' : 'prompt');
+      f.requestPermission = async () => { allowed = true; return 'granted'; };
+      return [f];
+    };
+  });
+  await b.locator('#setup-open').click();
+  await b.locator('#pick').click();
+  await expect(b.locator('#setup')).toBeHidden();
+  await expect(b.locator('#file-bar')).toBeVisible();
+  await expect(b.locator('#file-bar-text')).toContainText(`can't update your index file "DeskLamp index.dlx"`);
+  await b.locator('#file-allow').click();
+  await expect(b.locator('#file-bar')).toBeHidden();
+  await expect.poll(() => b.evaluate(() => window.indexData.t)).toBeGreaterThan(saved.t);
+  expect(errors).toEqual([]);
+});
+
+test('a newer index file saved by another PC is loaded while DeskLamp stays open', async ({ browser }) => {
+  const { page: a } = await newPc(browser, null);
+  await a.locator('#pick').click();
+  await expect(a.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
+  await expect(a.locator('#progress')).toBeEmpty();
+  await a.locator('#setup-save').click();
+  await expect(a.locator('#setup')).toBeHidden();
+  const saved = await a.evaluate(() => window.indexData);
+  const { page: b, errors } = await newPc(browser, saved);
+  // A stand-in for the browser's file watcher: the test reports a change the way the browser would.
+  await b.evaluate(() => {
+    window.FileSystemObserver = class { constructor(cb) { this.cb = cb; } async observe(h) { if (h.kind === 'file') window.fileChanged = () => this.cb([{ type: 'modified' }]); } disconnect() {} };
+  });
+  await b.locator('#setup-open').click();
+  await b.locator('#pick').click();
+  await expect(b.locator('#setup')).toBeHidden();
+  expect(await b.evaluate(() => window.progress.some((p) => p?.includes('Reading documents')))).toBe(false);
+
+  await search(a, 'oscillator unit');
+  await a.keyboard.press('F2');
+  await a.locator('#edit-title').fill('Bench oscillator');
+  await a.locator('#edit button[value="save"]').click();
+  await expect.poll(() => a.evaluate(() => window.indexData.t)).toBeGreaterThan(saved.t);
+  const newer = await a.evaluate(() => window.indexData);
+  await b.evaluate((d) => { window.setIndexFile(d); window.fileChanged(); }, newer);
+  await search(b, 'oscillator unit');
+  await expect(b.locator('#results .top h2')).toHaveText('Bench oscillator', { timeout: 10000 });
+  expect(errors).toEqual([]);
 });
 
 test('a file that is not a DeskLamp index is refused and the index on this PC is kept', async ({ browser }) => {
   const { page, errors } = await newPc(browser, { b64: Buffer.from(gzipSync(Buffer.from('not an index'))).toString('base64'), t: 5 });
   await page.locator('#pick').click();
   await expect(page.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
-  await openSettings(page);
-  await page.locator('#file-open').click();
-  await expect(page.locator('#file-state')).toContainText('could not be loaded');
+  await page.locator('#setup-open').click();
+  await expect(page.locator('#setup-status')).toContainText('could not be loaded');
   await expect(page.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`);
   expect(errors).toEqual([]);
 });
 
-test('the welcome screen says what is happening and what went wrong, instead of staying silent', async ({ browser }) => {
-  // An unusable file: the reason shows on the welcome screen.
-  const { page: a, errors } = await newPc(browser, { b64: Buffer.from(gzipSync(Buffer.from('not an index'))).toString('base64'), t: 5 });
-  await a.locator('#setup-open').click();
-  await expect(a.locator('#setup-status')).toContainText('could not be loaded');
-  await expect(a.locator('#setup')).toBeVisible();
-
+test('the welcome screen says what went wrong, instead of staying silent', async ({ browser }) => {
+  const { page: a, errors } = await newPc(browser, null);
   // A folder picker that fails for another reason than a cancel says so.
   await a.evaluate(() => { window.showDirectoryPicker = async () => { throw new DOMException('blocked', 'SecurityError'); }; });
   await a.locator('#pick').click();
@@ -1329,22 +1393,5 @@ test('the welcome screen says what is happening and what went wrong, instead of 
   await a.evaluate(() => { window.showDirectoryPicker = async () => { throw new DOMException('cancelled', 'AbortError'); }; });
   await a.locator('#pick').click();
   await expect(a.locator('#setup-status')).toContainText('SecurityError');
-
-  // A question about saving that is still unanswered does not hold back the loaded index.
-  const { page: pcA } = await newPc(browser, null);
-  await pcA.locator('#pick').click();
-  await expect(pcA.locator('#count')).toContainText(`${READABLE + extraDocuments} documents`, { timeout: 30000 });
-  await openSettings(pcA);
-  await pcA.locator('#file-save').click();
-  await expect(pcA.locator('#file-state')).toContainText('Up to date');
-  const saved = await pcA.evaluate(() => window.indexData);
-  const { page: b, errors: errorsB } = await newPc(browser, saved);
-  await b.evaluate(() => {
-    const open = window.showOpenFilePicker;
-    window.showOpenFilePicker = async (o) => { const [f] = await open(o); f.requestPermission = () => new Promise(() => {}); return [f]; };
-  });
-  await b.locator('#setup-open').click();
-  await expect(b.locator('#setup-file-text')).toContainText(`Loaded ${READABLE + extraDocuments} documents`);
-  await expect(b.locator('#setup-status')).toBeEmpty();
-  expect([...errors, ...errorsB]).toEqual([]);
+  expect(errors).toEqual([]);
 });

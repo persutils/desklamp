@@ -57,7 +57,9 @@ main { display: grid; grid-template-columns: minmax(320px, 44%) 1fr; gap: 16px; 
 #setup .lead { color: var(--fg3); margin: 0 0 24px; }
 #setup .card { background: var(--bg1); border: 1px solid var(--stroke2); border-radius: var(--r-lg); box-shadow: var(--shadow2); padding: 16px; }
 #setup .card + .card { margin-top: 16px; }
-#setup-status { margin: 16px 0 0; }
+#setup-status, #setup-hint { margin: 16px 0 0; }
+#setup-folder-done b { color: var(--fg1); }
+#file-bar button { margin-left: 8px; }
 #setup-status:empty { display: none; }
 #setup .card h2 { font: 600 16px/22px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; margin: 0 0 4px; }
 #setup .card p { color: var(--fg3); margin: 0 0 16px; }
@@ -150,7 +152,7 @@ footer button:hover { background: var(--subtle-hover); }
 #folders-list li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 #folders-list .hint { display: block; }
 #folders-list li > div:nth-child(2) { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-#banner { margin: 8px 0 0; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--stroke2); border-left: 4px solid var(--brand-fg); border-radius: var(--r-md); color: var(--fg1); box-shadow: var(--shadow2); }
+#banner, #file-bar { margin: 8px 0 0; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--stroke2); border-left: 4px solid var(--brand-fg); border-radius: var(--r-md); color: var(--fg1); box-shadow: var(--shadow2); }
 
 #settings-open { font-size: 14px; }
 #settings-open.attn { color: var(--brand-fg); font-weight: 600; }

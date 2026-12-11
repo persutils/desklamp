@@ -32,6 +32,7 @@ async function askNext() {
 async function showAccess() {
   let waiting = !!indexFile && !(await granted(/** @type {any} */ (indexFile), 'readwrite'));
   for (const id of sourceIds()) { const d = folders.get(id); if (d && !(await granted(d, 'read'))) waiting = true; }
+  await showFileBar();
   $('reconnect').hidden = !waiting;
   $('settings-flag').hidden = !waiting;
   $('settings-open').classList.toggle('attn', waiting);
@@ -149,7 +150,7 @@ async function useFolder(h, id) {
   trail('documents folder chosen');
   folders.set(id, h);
   await keepFolders();
-  $('setup').hidden = true;
+  showSetup();
   if ((!sourceIds().includes(id) || !settings.sources)) await setSources([...new Set([...sourceIds(), id])]);
   else showFolders(true);
   await connect(id);

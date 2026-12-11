@@ -85,24 +85,85 @@ async function push() {
   }
 }
 
-/** Starts using a file: loads it (open) or saves the index into it (save as). @param {IndexFile} h @param {boolean} load */
+/**
+ * Starts using a file: loads it (open) or saves the index into it (a new location). Saving to an opened file needs a
+ * separate allow, asked from the bar under the search box: asked right after a picker, the question can sit behind it.
+ * @param {IndexFile} h @param {boolean} load
+ */
 async function useIndexFile(h, load) {
-  trail(load ? 'index file opened' : 'index file chosen');
-  // Ask to save to an opened file right away, while the click still counts.
-  const asking = load ? h.requestPermission({ mode: 'readwrite' }).catch(() => 'denied') : null;
+  trail(load ? 'index file opened' : 'index location chosen');
   indexFile = h;
   await kvPut('indexFile', h);
   await keepFileState({ at: 0, size: 0, mine: false });
-  if (load) {
-    const loaded = await pullIndex(true);
-    if (loaded && !$('setup').hidden && documents.size) {
-      $('setup-file-text').textContent = `Loaded ${documents.size.toLocaleString()} documents. Now choose your documents folder, so DeskLamp can open them and find changes.`;
-      $('setup-open').hidden = true;
-    } else if (loaded) await connect();
-    await asking; // a question that is still open must not hold back what is shown above
-  } else await pushIndex();
+  watchIndexFile();
+  if (load) { if ((await pullIndex(true)) && folders.size) await connect(); } else await pushIndex();
+  showSetup();
   await showAccess();
   scheduleSettings();
+}
+
+/**
+ * The welcome screen has two steps: the documents folder, then where to keep the index. It closes once both are done
+ * (or the browser cannot keep an index file).
+ */
+function showSetup() {
+  if ($('setup').hidden) return;
+  const dir = [...folders.values()][0];
+  $('setup-folder-done').hidden = !dir;
+  $('setup-folder-text').hidden = !!dir;
+  if (dir) {
+    const b = document.createElement('b');
+    b.textContent = `✓ ${dir.name}`;
+    $('setup-folder-done').replaceChildren(b, ' · Reading has started in the background.');
+    $('pick').textContent = 'Choose another folder';
+    $('pick').classList.remove('accent');
+  }
+  if (indexFile) {
+    const b = document.createElement('b');
+    b.textContent = `✓ ${indexFile.name}`;
+    $('setup-file-text').replaceChildren(b, documents.size && !dir ? ` · ${documents.size.toLocaleString()} documents loaded. Now choose your documents folder, so DeskLamp can open them and find changes.` : ' · Kept up to date.');
+  }
+  if (dir && (indexFile || !canUseFiles)) $('setup').hidden = true;
+}
+
+/** Shows the bar under the search box while the index file is chosen but DeskLamp may not write to it. */
+async function showFileBar() {
+  const waiting = !!indexFile && !(await granted(/** @type {any} */ (indexFile), 'readwrite'));
+  if (waiting) $('file-bar-text').textContent = `DeskLamp can't update your index file "${indexFile?.name}". Allow it, so your other PCs get your changes.`;
+  $('file-bar').hidden = !waiting;
+}
+$('file-allow').onclick = async () => {
+  const f = indexFile;
+  if (!f) return;
+  const r = await f.requestPermission({ mode: 'readwrite' }).catch(() => 'denied');
+  trail(`index file access ${r}`);
+  await showAccess();
+  if (r === 'granted') { await loadNewer(); pushIndex(); }
+};
+
+// ---- Watching the index file ----
+/** @type {{file: IndexFile, observer: any, timer: number} | null} */ let fileWatch = null;
+/** Loads a copy saved by another PC a few seconds after it arrives, where the browser can watch files. */
+function watchIndexFile() {
+  const Observer = /** @type {any} */ (window).FileSystemObserver;
+  fileWatch?.observer.disconnect();
+  fileWatch = null;
+  if (!Observer || !indexFile) return;
+  /** @type {{file: IndexFile, observer: any, timer: number}} */
+  const w = { file: indexFile, observer: null, timer: 0 };
+  const check = () => {
+    clearTimeout(w.timer);
+    w.timer = window.setTimeout(async () => {
+      if (fileWatch !== w) return;
+      if (reading) { check(); return; }
+      await pushing; // this PC's own save also shows up here; it is not newer than what was saved
+      trail('index file changed, checking');
+      await loadNewer();
+    }, WATCH_DELAY);
+  };
+  w.observer = new Observer(check);
+  fileWatch = w;
+  w.observer.observe(indexFile).catch(() => { if (fileWatch === w) fileWatch = null; });
 }
 
 /**
@@ -117,12 +178,13 @@ async function picked(step, say) {
   }
 }
 const openIndexFile = () => picked(async () => { const [h] = await /** @type {any} */ (window).showOpenFilePicker({ id: 'index', types: INDEX_TYPES }); await useIndexFile(h, true); }, fileTrouble);
-const saveIndexAs = () => picked(async () => useIndexFile(await /** @type {any} */ (window).showSaveFilePicker({ id: 'index', suggestedName: 'DeskLamp index.dlx', types: INDEX_TYPES }), false), fileTrouble);
+const chooseLocation = () => picked(async () => useIndexFile(await /** @type {any} */ (window).showSaveFilePicker({ id: 'index', suggestedName: 'DeskLamp index.dlx', types: INDEX_TYPES }), false), fileTrouble);
 
 /** Stops keeping the index in the file. The file itself is left as it is. */
 async function stopIndexFile() {
   trail('index file no longer used');
   indexFile = null;
+  watchIndexFile();
   fileProblem = '';
   await tx(db, 'kv', 'readwrite', (t) => { t.objectStore('kv').delete('indexFile'); t.objectStore('kv').delete('indexFileState'); }).catch(() => {});
   await showAccess();
@@ -134,18 +196,18 @@ async function showIndexFile() {
   const f = indexFile;
   const allowed = f ? await granted(/** @type {any} */ (f), 'readwrite') : false;
   const s = fileState;
-  const status = fileProblem || (!allowed ? 'Allow access to keep it up to date' : s.at ? 'Up to date' : 'Not saved yet');
+  const status = fileProblem || (!allowed ? 'Allow DeskLamp to update it (bar under the search box)' : s.at ? 'Up to date' : 'Not saved yet');
   const saved = s.at ? `saved ${fmtWhen(s.at)} by ${s.mine ? 'this PC' : 'another PC'} · ${fmtSize(s.size)}` : '';
   const name = document.createElement('b');
   name.textContent = f?.name || '';
   if (f) $('file-state').replaceChildren(name, ` · ${[status, saved].filter(Boolean).join(' · ')}`);
-  else $('file-state').textContent = 'No index file. The index is kept on this PC only.';
-  $('file-open').textContent = f ? 'Open another index file' : 'Open index file';
+  else $('file-state').textContent = 'No location chosen. The index is kept on this PC only.';
+  $('file-open').textContent = f ? 'Open another index file' : 'Open existing index';
   $('file-stop').hidden = !f;
 }
 
 $('setup-open').onclick = $('file-open').onclick = openIndexFile;
-$('file-save').onclick = saveIndexAs;
+$('setup-save').onclick = $('file-save').onclick = chooseLocation;
 $('file-stop').onclick = stopIndexFile;
 // Coming back to DeskLamp picks up an index file saved on another PC in the meantime.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !reading) loadNewer(); });
